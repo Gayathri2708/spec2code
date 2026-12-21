@@ -62,4 +62,4 @@ See `README.md` for details and `DEMO.md` for the 12-minute manager demo.
 
 - A 2-of-3 vote (0.666…) is rounded to 0.67 so it meets the 0.67 threshold; 1 of 3 goes to a human.
 - The `feature/r5-pagination` demo branch is a fixed demo file in `examples/demo/`, standing in for an engineer's PR. The tool itself does not generate code.
-- The CI `eval-gate` job installs Spec2Code from the commit being tested. It runs only on pushes and same-repository PRs, never forks, but anyone with push access could change that code while the key is available.
+- The CI `eval-gate` job installs Spec2Code from the commit being tested. It runs only when started by hand (`workflow_dispatch`, with `--rpm 3`), never on push or for forks, but anyone with write access could change that code and then start it while the key is available.

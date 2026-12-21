@@ -32,13 +32,14 @@ jobs:
           GIT_COMMITTER_NAME: ci
           GIT_COMMITTER_EMAIL: ci@example.com
 
-  # Accuracy regression gate with a real model. Runs only where the LLM_API_KEY secret exists (never on forks) and
-  # skips cleanly without it. Fails if accuracy drops below evals/baseline.json or any prompt-injection case fools it.
+  # Accuracy regression gate with a real model. Manual only (Actions > CI > Run workflow): free-tier rate limits
+  # would otherwise turn every push red. Skips cleanly without the LLM_API_KEY secret. Fails if accuracy drops below
+  # evals/baseline.json, any prompt-injection case fools it, or a suite is incomplete (calls the provider never answered).
   eval-gate:
     needs: test
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,7 +53,7 @@ jobs:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
           LLM_MODEL: ${{ vars.LLM_MODEL }}
-        run: spec2code eval-suite --out "$RUNNER_TEMP/eval" --baseline evals/baseline.json
+        run: spec2code eval-suite --out "$RUNNER_TEMP/eval" --baseline evals/baseline.json --rpm 3
       - name: Keep EVAL.md
         if: always()
         uses: actions/upload-artifact@v4

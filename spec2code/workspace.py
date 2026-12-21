@@ -5,6 +5,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent  # Spec2Code's own checkout (for the commit a run used)
+
 
 class GitError(RuntimeError):
     pass

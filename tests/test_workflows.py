@@ -45,3 +45,20 @@ def test_pr_text_is_never_interpolated_into_a_shell_script():
 def test_reviewer_and_prd_come_from_the_base_commit():
     assert "ref: ${{ github.event.pull_request.base.sha }}" in REVIEW
     assert '--prd "tool/$PRD_PATH"' in REVIEW and "pip install ./tool" in REVIEW
+
+
+CI = "\n".join(line for line in (ROOT / ".github" / "workflows" / "ci.yml").read_text().splitlines()
+               if not line.lstrip().startswith("#"))
+
+
+def _job(name: str) -> str:
+    """The text of one job, up to the next top-level job."""
+    return re.split(r"\n  [a-z-]+:\n", CI.split(f"\n  {name}:\n", 1)[1], maxsplit=1)[0]
+
+
+def test_tests_run_on_every_push_and_the_eval_gate_only_by_hand():
+    assert re.search(r"^on:\n  push:\n  pull_request:\n  workflow_dispatch:", CI, flags=re.M)
+    assert "if:" not in _job("test")  # no condition: every push and pull request
+    gate = _job("eval-gate")
+    assert "if: github.event_name == 'workflow_dispatch'" in gate
+    assert re.search(r"spec2code eval-suite .*--rpm 3", gate)

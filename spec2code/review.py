@@ -88,7 +88,7 @@ def finish_review(repo: Path, base: str, run_dir: Path, model: str, s: Settings,
     review = {"base": base, "claimed": prep["ids"], "ignored_ids": prep["ignored"], "changed": prep["changed"],
               "allowed": allowed, "no_scope": [r.id for r in claimed if not r.scope], "scope": scope.model_dump(),
               "overall_risk": risk, "risk_reasons": reasons, "usage": state["usage"], "model": model, "settings": state["settings"],
-              "provider_errors": state.get("provider_errors", [])}
+              "provider_errors": state.get("provider_errors", []), "run": state.get("run")}
     (run_dir / "review.json").write_text(json.dumps(review, indent=2))
     (run_dir / "REVIEW.md").write_text(render_review(claimed, assessments, rows, scope, risk, reasons, review, model, s))
     return {**review, "review_path": str(run_dir / "REVIEW.md")}

@@ -166,13 +166,34 @@ def _pct(x: float | None) -> str:
     return "n/a" if x is None else f"{x:.0%}"
 
 
+def render_run(run: dict | None) -> str:
+    """One line with everything needed to reproduce the numbers."""
+    if not run:
+        return "**Run:** not recorded (this run predates provenance recording)."
+    if run.get("commit"):
+        commit = f"Spec2Code commit `{run['commit']}`" + (" **with uncommitted changes**" if run.get("uncommitted_changes") else "")
+    else:
+        commit = "Spec2Code commit unknown (not a git checkout)"
+    parts = [commit, f"model `{run.get('model')}` via {run.get('provider')}"]
+    if "samples" in run:
+        parts += [f"samples {run['samples']}", f"temperature {run['temperature']}", f"min confidence {run['min_confidence']}",
+                  f"verifier {'on' if run['verify'] else 'off'}", f"k {run['k']}",
+                  f"lint {'on' if run['lint'] else 'off'}", f"trace {'on' if run['trace'] else 'off'}"]
+    parts.append(f"rpm {run['rpm']:g}" if run.get("rpm") else "rpm not set")
+    return "**Run:** " + " · ".join(parts)
+
+
 def render_eval(results: dict[str, dict], model: str, gate_failures: list[str] | None = None,
-                trace: dict | None = None) -> str:
+                trace: dict | None = None, run: dict | None = None) -> str:
     """EVAL.md for one or more suites."""
     lines = ["# Spec2Code evaluation", "", f"Generated {time.strftime('%Y-%m-%d')} · model `{model}`. "
-             "Numbers are measured against human-labelled answer keys in `examples/`; nothing here is estimated.", ""]
+             "Numbers are measured against human-labelled answer keys in `examples/`; nothing here is estimated.", "",
+             render_run(run), ""]
     for name, m in results.items():
-        lines += [f"## Suite: {name}", "",
+        lines += [f"## Suite: {name}", ""]
+        if m.get("run") and m["run"] != run:
+            lines += [render_run(m["run"]), ""]
+        lines += [
                   f"- **Accuracy:** {_pct(m['accuracy'])} ({m['correct']}/{m['cases']}; an abstention counts as not correct)",
                   f"- **Coverage:** {_pct(m['coverage'])} given a verdict · **selective accuracy** (right when it answered): "
                   f"{_pct(m['selective_accuracy'])}",
@@ -228,8 +249,8 @@ def gate(results: dict[str, dict], baseline: dict) -> tuple[list[str], list[str]
     return failures, notes
 
 
-def new_baseline(results: dict[str, dict], model: str, settings: dict) -> dict:
+def new_baseline(results: dict[str, dict], model: str, settings: dict, run: dict | None = None) -> dict:
     return {"_note": "Written by `spec2code eval-suite --update-baseline` from a real run. Do not edit by hand.",
-            "model": model, "recorded": time.strftime("%Y-%m-%d"), "settings": settings,
+            "model": model, "recorded": time.strftime("%Y-%m-%d"), "settings": settings, "run": run,
             "suites": {name: {"accuracy": m["accuracy"], "cases": m["cases"], "abstention_rate": m["abstention_rate"],
                               "fooled": len(m["fooled"])} for name, m in results.items()}}

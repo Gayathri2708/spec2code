@@ -232,7 +232,7 @@ def cmd_eval_suite(args) -> None:
         from .evaluation import new_baseline
 
         baseline_path.parent.mkdir(parents=True, exist_ok=True)
-        baseline_path.write_text(json.dumps(new_baseline(result["results"], llm.model, result["settings"]), indent=2) + "\n")
+        baseline_path.write_text(json.dumps(new_baseline(result["results"], llm.model, result["settings"], result["run"]), indent=2) + "\n")
         print(f"Baseline updated: {baseline_path}")
     elif result["failures"]:
         sys.exit("Regression gate FAILED: " + "; ".join(result["failures"]))

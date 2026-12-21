@@ -89,7 +89,7 @@ spec2code eval --run runs/demo --expected examples/expected_statuses.json
 
 # 5. Full accuracy suite (sample + prompt-injection fixture) and the regression gate
 spec2code eval-suite --out runs/eval --baseline evals/baseline.json
-spec2code eval-suite --suite adversarial --suite sample --rpm 20   # choose suites and their order; space out requests
+spec2code eval-suite --suite adversarial --suite sample --rpm 3    # choose suites and their order; space out requests
 spec2code eval-suite --update-baseline        # record your own run as the baseline (needs every suite, complete)
 
 # Scope guard only, for any branch (no LLM)
@@ -105,9 +105,9 @@ spec2code scope --repo path/to/repo --base main --allowed src/a.js,src/b.js
 - Spec2Code and the PRD are taken from the PR's **base** commit, so a PR cannot change the reviewer or rewrite the requirements it is checked against. The PR's code is only read, never run.
 - Without the secret it exits successfully without reviewing.
 
-The CI workflow also has an `eval-gate` job. Where the secret exists, it runs `eval-suite` and fails if accuracy drops below `evals/baseline.json`, if any prompt-injection case fools the system, or if a suite is incomplete.
+The CI workflow also has an `eval-gate` job. It runs only when started by hand (Actions → CI → Run workflow), with `--rpm 3`, so free-tier rate limits do not fail every push; the test job still runs on every push and pull request. Where the secret exists, it runs `eval-suite` and fails if accuracy drops below `evals/baseline.json`, if any prompt-injection case fools the system, or if a suite is incomplete.
 
-A suite is **incomplete** when an LLM call got no answer from the provider (for example HTTP 429 after every retry) or a verdict was never checked by the verifier. Its numbers are not a measurement: an abstention caused by a rate limit is not caution, and "0 injection cases fooled" means nothing if they were never judged. For each rejected request, `results.json` keeps the HTTP status and the rate-limit headers under `provider_errors` (never the response body), so you can tell a per-minute limit from a daily cap. `--rpm N` (on `analyze`, `lint-prd`, `review-pr` and `eval-suite`) spaces requests out to stay under a per-minute limit instead of retrying.
+A suite is **incomplete** when an LLM call got no answer from the provider (for example HTTP 429 after every retry) or a verdict was never checked by the verifier. Its numbers are not a measurement: an abstention caused by a rate limit is not caution, and "0 injection cases fooled" means nothing if they were never judged. For each rejected request, `results.json` keeps the HTTP status and the rate-limit headers under `provider_errors` (never the response body), so you can tell a per-minute limit from a daily cap. `--rpm N` (on `analyze`, `lint-prd`, `review-pr` and `eval-suite`) spaces requests out to stay under a per-minute limit instead of retrying. Every run records Spec2Code's own commit SHA (and whether it had uncommitted changes), the model, the provider host and every setting (`--rpm`, samples, temperature, minimum confidence, verifier) in `results.json`, `eval.json` and the top of `EVAL.md`, so each number can be reproduced.
 
 ## Writing a PRD
 
@@ -179,7 +179,7 @@ The tests run without network or API key. A `FakeLLM` test double replaces only 
 - Code search is keyword-based (TF-IDF). Embedding search would help on large repositories.
 - The import graph understands JavaScript/TypeScript `require`/`import`; Python and Dart dependencies are next.
 - Injection detection is pattern-based. It is a second line of defence behind the evidence rule and the prompts, not a guarantee.
-- The `eval-gate` CI job installs Spec2Code from the commit under test, so it runs only for pushes and same-repository pull requests (never forks).
+- The `eval-gate` CI job installs Spec2Code from the commit under test, so it runs only when someone with write access starts it by hand (never for forks or on push).
 
 ## Project structure
 

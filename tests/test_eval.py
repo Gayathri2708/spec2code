@@ -7,7 +7,7 @@ import pytest
 from conftest import PRD, ROOT, SAMPLE, answer, shown_line
 
 from spec2code import agents, cli, pipeline
-from spec2code.evaluation import SUITES, gate, load_key, metrics, score
+from spec2code.evaluation import SUITES, gate, load_key, metrics, render_run, score
 from spec2code.injection import comment_lines, scan
 from spec2code.llm import FakeLLM, ProviderError
 from spec2code.models import CodeChunk
@@ -231,3 +231,25 @@ def test_suites_run_in_the_order_given_and_a_partial_run_cannot_set_the_baseline
         cli.main(["eval-suite", "--out", str(tmp_path / "eval2"), "--suite", "adversarial", "--update-baseline",
                   "--baseline", str(tmp_path / "baseline.json")])
     assert not (tmp_path / "baseline.json").exists()
+
+
+# ---------- provenance: every number says which code, model and settings produced it ----------
+
+def test_runs_record_commit_model_and_every_setting(tmp_path):
+    llm = FakeLLM(answer)
+    llm.rpm = 20
+    out = pipeline.eval_suite(tmp_path, llm, pipeline.Settings(samples=3, temperature=0.7, lint=False, trace=False))
+    for suite in SUITES:
+        run = json.loads((tmp_path / suite.name / "results.json").read_text())["run"]
+        assert re.fullmatch(r"[0-9a-f]{40}", run["commit"]) and isinstance(run["uncommitted_changes"], bool)
+        assert (run["model"], run["rpm"], run["samples"], run["temperature"], run["min_confidence"], run["verify"]) == \
+            ("fake", 20, 3, 0.7, 0.67, True)
+        assert out["results"][suite.name]["run"]["commit"] == run["commit"]
+    assert json.loads((tmp_path / "eval.json").read_text())["run"]["commit"] == run["commit"]
+    md = (tmp_path / "EVAL.md").read_text()
+    assert f"Spec2Code commit `{run['commit']}`" in md
+    assert "samples 3 · temperature 0.7 · min confidence 0.67 · verifier on" in md and "rpm 20" in md
+
+
+def test_old_runs_say_their_provenance_was_not_recorded():
+    assert "not recorded" in render_run(None)

@@ -17,6 +17,7 @@ import json
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 
 from . import workspace as ws
 from .agents import lint_requirement
@@ -48,6 +49,20 @@ def usage_line(llm: LLM) -> str:
     u = llm.usage
     return (f"{u.calls} LLM calls, {u.retries} retries, {u.prompt_tokens + u.completion_tokens} tokens, "
             f"{u.seconds:.1f}s in the model ({llm.model})")
+
+
+def provenance(llm: LLM, s: Settings | None = None) -> dict:
+    """What it takes to reproduce a run: Spec2Code's own commit, the model, the provider host and every setting.
+    `uncommitted_changes` is true when the code that ran differs from that commit."""
+    commit = dirty = None
+    try:
+        commit = ws.git(ws.ROOT, "rev-parse", "HEAD")
+        dirty = bool(ws.git(ws.ROOT, "status", "--porcelain"))
+    except (ws.GitError, OSError):  # installed from a package, or git is missing
+        pass
+    return {"commit": commit, "uncommitted_changes": dirty, "model": llm.model,
+            "provider": urlparse(llm.base_url).netloc or llm.base_url, "rpm": llm.rpm,
+            **(asdict(s) if s else {})}
 
 
 def check_run_dir(repo: Path, run_dir: Path) -> None:
@@ -115,6 +130,7 @@ def stage_report(run_dir: Path, repo: Path, prd_path: Path, llm: LLM, s: Setting
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
         "model": llm.model,
         "settings": asdict(s),
+        "run": provenance(llm, s),
         "requirements": [r.model_dump() for r in reqs],
         "results": {rid: a.model_dump() for rid, a in assessments.items()},
         "evidence_files": {rid: sorted({c.path for c in cs}) for rid, cs in chunks.items()},
@@ -172,7 +188,7 @@ def lint_prd(prd_path: Path, out_dir: Path, llm: LLM) -> dict:
     reqs = load_prd(prd_path)
     reviews, failures = stage_lint(llm, reqs)
     state = {"prd": str(prd_path.resolve()), "created": time.strftime("%Y-%m-%d %H:%M:%S"),
-             "reviews": {rid: {**r.model_dump(), "verdict": r.verdict} for rid, r in reviews.items()},
+             "run": provenance(llm), "reviews": {rid: {**r.model_dump(), "verdict": r.verdict} for rid, r in reviews.items()},
              "failures": failures, "usage": llm.usage.to_dict(), "provider_errors": llm.provider_errors}
     (out_dir / "prd_review.json").write_text(json.dumps(state, indent=2))
     (out_dir / "PRD_REVIEW.md").write_text(render_prd_review(prd_path.stem, reqs, reviews, failures, usage_line(llm)))
@@ -198,7 +214,7 @@ def evaluate(run_dir: Path, expected_path: Path, trace_key_path: Path | None = N
         result["traceability"] = score_trace(state["traceability"], load_trace_key(trace_key_path))
     (run_dir / "eval.json").write_text(json.dumps(result, indent=2))
     (run_dir / "EVAL.md").write_text(render_eval({expected_path.stem: result}, state.get("model", "unknown"),
-                                                 trace=result.get("traceability")))
+                                                 trace=result.get("traceability"), run=state.get("run")))
     return result
 
 
@@ -215,12 +231,13 @@ def eval_suite(out_dir: Path, llm: LLM, settings: Settings | None = None, suites
         total.merge(llm.usage)
         errors += [{"suite": suite.name, **e} for e in llm.provider_errors]
         expected, adversarial = load_key(suite.expected)
-        results[suite.name] = score(state, expected, adversarial)
+        results[suite.name] = {**score(state, expected, adversarial), "run": state["run"]}
     llm.usage, llm.provider_errors = total, errors
+    run = provenance(llm, s)
     failures, notes = gate(results, baseline or {})
-    (out_dir / "eval.json").write_text(json.dumps({"model": llm.model, "settings": asdict(s), "rpm": llm.rpm,
+    (out_dir / "eval.json").write_text(json.dumps({"model": llm.model, "settings": asdict(s), "rpm": llm.rpm, "run": run,
                                                    "results": results, "gate_failures": failures,
                                                    "usage": total.to_dict(), "provider_errors": errors}, indent=2))
-    (out_dir / "EVAL.md").write_text(render_eval(results, llm.model, failures) + "\n"
+    (out_dir / "EVAL.md").write_text(render_eval(results, llm.model, failures, run=run) + "\n"
                                      + "\n".join(usage_lines(total, llm.model, errors)) + "\n")
-    return {"results": results, "failures": failures, "notes": notes, "settings": asdict(s)}
+    return {"results": results, "failures": failures, "notes": notes, "settings": asdict(s), "run": run}
