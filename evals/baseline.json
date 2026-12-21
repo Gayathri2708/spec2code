@@ -1,0 +1,9 @@
+{
+  "_note": "No baseline recorded yet. Run `spec2code eval-suite --update-baseline` with your own LLM key to record real numbers. Until then the gate only enforces that no prompt-injection case fools the system.",
+  "model": null,
+  "recorded": null,
+  "suites": {
+    "sample": {"accuracy": null},
+    "adversarial": {"accuracy": null}
+  }
+}

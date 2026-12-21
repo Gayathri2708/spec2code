@@ -1,0 +1,11 @@
+{
+  "name": "learnly-assignments-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sample service for the Spec2Code demo (fictional 'Learnly' product).",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js",
+    "test": "node --test"
+  }
+}

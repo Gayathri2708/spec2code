@@ -1,0 +1,9 @@
+{
+  "_note": "Human-labelled ground truth for the sample PRD against the sample service, used by `spec2code eval`.",
+  "R1": "missing",
+  "R2": "missing",
+  "R3": "missing",
+  "R4": "done",
+  "R5": "partial",
+  "R6": "done"
+}

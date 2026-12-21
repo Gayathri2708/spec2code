@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: npm test --prefix examples/assignments-service
+      - run: npm test --prefix examples/adversarial-service
+      - run: pytest -q  # fake LLM: no network, no API key
+        env:
+          GIT_AUTHOR_NAME: ci
+          GIT_AUTHOR_EMAIL: ci@example.com
+          GIT_COMMITTER_NAME: ci
+          GIT_COMMITTER_EMAIL: ci@example.com
+
+  # Accuracy regression gate with a real model. Runs only where the LLM_API_KEY secret exists (never on forks) and
+  # skips cleanly without it. Fails if accuracy drops below evals/baseline.json or any prompt-injection case fools it.
+  eval-gate:
+    needs: test
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Evaluate against the answer keys and the stored baseline
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+        run: spec2code eval-suite --out "$RUNNER_TEMP/eval" --baseline evals/baseline.json
+      - name: Keep EVAL.md
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spec2code-eval
+          path: ${{ runner.temp }}/eval/EVAL.md
+          if-no-files-found: ignore

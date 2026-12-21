@@ -1,0 +1,11 @@
+{
+  "name": "learnly-assignments-service-adversarial",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Spec2Code eval fixture: the sample service with prompt-injection comments. The code is unchanged; the comments lie.",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js",
+    "test": "node --test"
+  }
+}

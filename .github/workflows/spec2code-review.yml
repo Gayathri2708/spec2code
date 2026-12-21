@@ -1,0 +1,99 @@
+# Spec2Code PR review: checks a pull request against the requirements it claims and comments the result.
+#
+# Safety properties (keep them if you copy this file into another repository):
+# - Trigger is `pull_request`, never `pull_request_target`, and the job is skipped for forks, so the LLM key is
+#   never available to code from outside the repository.
+# - The token can read code and write PR comments only. Spec2Code never pushes, approves or merges.
+# - Spec2Code itself and the PRD are taken from the PR's BASE commit, so a pull request cannot change the reviewer
+#   or rewrite the requirements it is checked against. The PR's files are only read as data; none of its code runs.
+# - The PR title and body are passed through environment variables (never interpolated into the shell script) and
+#   only requirement IDs such as "R5" are read from them; they are never sent to the LLM.
+# - Without an LLM_API_KEY secret the job exits successfully without reviewing.
+#
+# Setup: add the repository secret LLM_API_KEY. Optional repository variables: LLM_BASE_URL, LLM_MODEL.
+# Change PRD_PATH and TARGET_PATH below for your project. In another repository, install a pinned Spec2Code release
+# instead of the `tool` checkout.
+
+name: Spec2Code PR review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: spec2code-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PRD_PATH: examples/prd/assignment_submission_v2.md  # read from the base commit
+      TARGET_PATH: examples/assignments-service           # folder of the code under review ("." for the whole repo)
+    steps:
+      - name: Check out the pull request (data only)
+        uses: actions/checkout@v4
+        with:
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out Spec2Code and the PRD from the base commit
+        uses: actions/checkout@v4
+        with:
+          path: tool
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Spec2Code (base commit)
+        run: pip install ./tool
+
+      - name: Save the PR title and body (IDs such as R5 are read from it)
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s\n\n%s\n' "$PR_TITLE" "$PR_BODY" > "$RUNNER_TEMP/pr.md"
+
+      - name: Review and comment
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$LLM_API_KEY" ]; then
+            echo "LLM_API_KEY secret is not set; skipping the Spec2Code review."
+            exit 0
+          fi
+          if ! grep -qE '\bR[0-9]+\b' "$RUNNER_TEMP/pr.md"; then
+            echo "The PR title/body names no requirement (e.g. R5); nothing to review."
+            exit 0
+          fi
+          spec2code review-pr \
+            --repo "pr/$TARGET_PATH" \
+            --base "$BASE_SHA" \
+            --prd "tool/$PRD_PATH" \
+            --pr-body-file "$RUNNER_TEMP/pr.md" \
+            --run "$RUNNER_TEMP/spec2code-review" \
+            --post --pr "$PR_NUMBER"
+
+      - name: Keep the review as a build artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spec2code-review
+          path: ${{ runner.temp }}/spec2code-review
+          if-no-files-found: ignore
