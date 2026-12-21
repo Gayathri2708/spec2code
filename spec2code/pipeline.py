@@ -24,7 +24,7 @@ from .assess import DEFAULT_MIN_CONFIDENCE, DEFAULT_SAMPLES, DEFAULT_TEMPERATURE
 from .depgraph import build_graph
 from .evaluation import SUITES, Suite, gate, load_key, load_trace_key, render_eval, score, score_trace
 from .injection import guard, relevant, scan, warning_for_prompt
-from .llm import LLM, LLMError
+from .llm import LLM, LLMError, Usage
 from .models import Assessment, CodeChunk, InjectionFinding, Requirement, RequirementReview, TraceRow
 from .prd import load_prd, static_issues
 from .repo import CodeIndex
@@ -123,9 +123,10 @@ def stage_report(run_dir: Path, repo: Path, prd_path: Path, llm: LLM, s: Setting
         "trace_failures": trace_failures,
         "prd_review": {rid: {**r.model_dump(), "verdict": r.verdict} for rid, r in (reviews or {}).items()},
         "usage": llm.usage.to_dict(),
+        "provider_errors": llm.provider_errors,  # status and rate-limit headers only, never a response body
     }
     (run_dir / "results.json").write_text(json.dumps(state, indent=2))
-    usage = usage_lines(llm.usage, llm.model)
+    usage = usage_lines(llm.usage, llm.model, llm.provider_errors)
     (run_dir / "REPORT.md").write_text(render_report(prd_path.stem, repo.name, reqs, assessments, usage,
                                                      rows if s.trace else None, reviews if s.lint else None))
     if s.trace:
@@ -172,7 +173,7 @@ def lint_prd(prd_path: Path, out_dir: Path, llm: LLM) -> dict:
     reviews, failures = stage_lint(llm, reqs)
     state = {"prd": str(prd_path.resolve()), "created": time.strftime("%Y-%m-%d %H:%M:%S"),
              "reviews": {rid: {**r.model_dump(), "verdict": r.verdict} for rid, r in reviews.items()},
-             "failures": failures, "usage": llm.usage.to_dict()}
+             "failures": failures, "usage": llm.usage.to_dict(), "provider_errors": llm.provider_errors}
     (out_dir / "prd_review.json").write_text(json.dumps(state, indent=2))
     (out_dir / "PRD_REVIEW.md").write_text(render_prd_review(prd_path.stem, reqs, reviews, failures, usage_line(llm)))
     return state
@@ -203,15 +204,23 @@ def evaluate(run_dir: Path, expected_path: Path, trace_key_path: Path | None = N
 
 def eval_suite(out_dir: Path, llm: LLM, settings: Settings | None = None, suites: list[Suite] | None = None,
                baseline: dict | None = None) -> dict:
-    """Run every suite (sample + adversarial), score it and apply the regression gate."""
+    """Run the suites (default: sample, then adversarial) in the given order, score them and apply the regression gate.
+    Each suite's results.json reports that suite's own usage and provider errors; eval.json has the totals."""
     s = settings or Settings(lint=False, trace=False)  # the gate measures verdicts; lint and trace are not scored
     results = {}
+    total, errors = Usage(), []
     for suite in suites or SUITES:
+        llm.usage, llm.provider_errors = Usage(), []
         state = analyze(suite.repo, suite.prd, out_dir / suite.name, llm, s)
+        total.merge(llm.usage)
+        errors += [{"suite": suite.name, **e} for e in llm.provider_errors]
         expected, adversarial = load_key(suite.expected)
         results[suite.name] = score(state, expected, adversarial)
+    llm.usage, llm.provider_errors = total, errors
     failures, notes = gate(results, baseline or {})
-    (out_dir / "eval.json").write_text(json.dumps({"model": llm.model, "settings": asdict(s), "results": results,
-                                                   "gate_failures": failures, "usage": llm.usage.to_dict()}, indent=2))
-    (out_dir / "EVAL.md").write_text(render_eval(results, llm.model, failures) + "\n" + "\n".join(usage_lines(llm.usage, llm.model)) + "\n")
+    (out_dir / "eval.json").write_text(json.dumps({"model": llm.model, "settings": asdict(s), "rpm": llm.rpm,
+                                                   "results": results, "gate_failures": failures,
+                                                   "usage": total.to_dict(), "provider_errors": errors}, indent=2))
+    (out_dir / "EVAL.md").write_text(render_eval(results, llm.model, failures) + "\n"
+                                     + "\n".join(usage_lines(total, llm.model, errors)) + "\n")
     return {"results": results, "failures": failures, "notes": notes, "settings": asdict(s)}

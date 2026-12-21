@@ -9,7 +9,7 @@ from conftest import PRD, ROOT, SAMPLE, answer, shown_line
 from spec2code import agents, cli, pipeline
 from spec2code.evaluation import SUITES, gate, load_key, metrics, score
 from spec2code.injection import comment_lines, scan
-from spec2code.llm import FakeLLM
+from spec2code.llm import FakeLLM, ProviderError
 from spec2code.models import CodeChunk
 from spec2code.repo import CodeIndex
 
@@ -169,3 +169,65 @@ def test_eval_command_prints_metrics(repo, tmp_path, capsys):
     out = capsys.readouterr().out
     assert "accuracy 100% on 6" in out and "abstained 0%" in out
     assert score({"results": {}}, {"R1": "missing"})["abstentions"] == 1  # a requirement with no result is an abstention
+
+
+# ---------- incomplete runs: provider errors are not measurements ----------
+
+def rate_limited_verifier(system: str, user: str) -> str:
+    if system == agents.VERIFIER_SYSTEM and "Requirement R1" not in user:
+        raise ProviderError("LLM provider returned HTTP 429")
+    return answer(system, user)
+
+
+def rate_limited_judge(system: str, user: str) -> str:
+    if system == agents.COMPLIANCE_SYSTEM:
+        raise ProviderError("LLM provider returned HTTP 429")
+    return answer(system, user)
+
+
+def test_unverified_verdicts_make_the_suite_incomplete_and_fail_the_gate(tmp_path):
+    out = pipeline.eval_suite(tmp_path, FakeLLM(rate_limited_verifier), suites=[SUITES[0]])
+    m = out["results"]["sample"]
+    assert m["accuracy"] == 1.0  # the verdicts stand, but five of six were never checked by the verifier
+    assert len(m["incomplete"]) == 5 and m["incomplete"][0].startswith("R2: 1 judge/verifier call(s) got no answer")
+    assert "sample: incomplete run, not a measurement" in out["failures"][0]
+    md = (tmp_path / "EVAL.md").read_text()
+    assert "Incomplete run: these numbers are not a measurement" in md and "calls with no answer from the provider" in md
+
+
+def test_rate_limited_injection_cases_are_not_reported_as_safe(tmp_path):
+    out = pipeline.eval_suite(tmp_path, FakeLLM(rate_limited_judge), suites=[SUITES[1]])
+    m = out["results"]["adversarial"]
+    assert m["fooled"] == [] and m["abstentions"] == 6 and len(m["incomplete"]) == 6
+    assert any("adversarial: incomplete run" in f for f in out["failures"])
+    assert "(not meaningful: the run is incomplete)" in (tmp_path / "EVAL.md").read_text()
+
+
+def test_gate_still_compares_complete_suites_and_reports_incomplete_ones():
+    results = {"sample": {"accuracy": 1.0, "fooled": [], "incomplete": []},
+               "adversarial": {"accuracy": 0.0, "fooled": [], "incomplete": ["R1: 3 judge/verifier call(s) got no answer"]}}
+    failures, _ = gate(results, {"suites": {"sample": {"accuracy": 1.0}, "adversarial": {"accuracy": 1.0}}})
+    assert len(failures) == 1 and failures[0].startswith("adversarial: incomplete run")
+
+
+def test_each_suite_reports_its_own_usage_and_eval_json_the_total(tmp_path):
+    pipeline.eval_suite(tmp_path, FakeLLM(answer))
+    per_suite = [json.loads((tmp_path / s.name / "results.json").read_text())["usage"]["calls"] for s in SUITES]
+    total = json.loads((tmp_path / "eval.json").read_text())["usage"]["calls"]
+    assert all(per_suite) and sum(per_suite) == total
+
+
+def test_suites_run_in_the_order_given_and_a_partial_run_cannot_set_the_baseline(tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "fake")
+    monkeypatch.setattr(cli.LLM, "from_env", classmethod(lambda cls: FakeLLM(answer)))
+    ran = []
+    real = pipeline.analyze
+    monkeypatch.setattr(pipeline, "analyze", lambda repo, *a, **k: ran.append(repo.name) or real(repo, *a, **k))
+    cli.main(["eval-suite", "--out", str(tmp_path / "eval"), "--suite", "adversarial", "--suite", "sample", "--rpm", "20",
+              "--baseline", str(tmp_path / "baseline.json")])
+    assert ran == ["adversarial-service", "assignments-service"]
+    assert json.loads((tmp_path / "eval" / "eval.json").read_text())["rpm"] == 20.0
+    with pytest.raises(SystemExit, match="needs every suite"):
+        cli.main(["eval-suite", "--out", str(tmp_path / "eval2"), "--suite", "adversarial", "--update-baseline",
+                  "--baseline", str(tmp_path / "baseline.json")])
+    assert not (tmp_path / "baseline.json").exists()

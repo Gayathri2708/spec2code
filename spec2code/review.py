@@ -87,7 +87,8 @@ def finish_review(repo: Path, base: str, run_dir: Path, model: str, s: Settings,
     risk, reasons = overall_risk(scope, assessments, rows)
     review = {"base": base, "claimed": prep["ids"], "ignored_ids": prep["ignored"], "changed": prep["changed"],
               "allowed": allowed, "no_scope": [r.id for r in claimed if not r.scope], "scope": scope.model_dump(),
-              "overall_risk": risk, "risk_reasons": reasons, "usage": state["usage"], "model": model, "settings": state["settings"]}
+              "overall_risk": risk, "risk_reasons": reasons, "usage": state["usage"], "model": model, "settings": state["settings"],
+              "provider_errors": state.get("provider_errors", [])}
     (run_dir / "review.json").write_text(json.dumps(review, indent=2))
     (run_dir / "REVIEW.md").write_text(render_review(claimed, assessments, rows, scope, risk, reasons, review, model, s))
     return {**review, "review_path": str(run_dir / "REVIEW.md")}
@@ -172,6 +173,9 @@ def render_review(claimed: list[Requirement], assessments: dict[str, Assessment]
     lines += ["</details>", ""]
 
     u = review["usage"]
+    if u.get("provider_failures"):
+        lines += [f"> ⚠️ {u['provider_failures']} LLM call(s) got no answer from the provider (rate limit or outage), "
+                  "so this review is incomplete. Re-run it before relying on it.", ""]
     lines += ["---", f"_Advisory review by Spec2Code ({model}; {s.samples} judge run(s) per requirement"
               + (" + verifier" if s.verify else "") + f"; {u['calls']} LLM calls, {u['prompt_tokens'] + u['completion_tokens']} tokens). "
               "AI checks can be wrong: it does not approve, block or change code, and a human reviewer decides. "

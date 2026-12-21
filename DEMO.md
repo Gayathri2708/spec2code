@@ -37,7 +37,7 @@ spec2code eval-suite --out runs/eval
 Show `examples/prd/weak_prd.md`, then `runs/prd/PRD_REVIEW.md`.
 - **R7** "should be fast", "user-friendly": flagged as not testable by the automatic rules (no LLM needed), with no scope line, and a suggested measurable rewrite.
 - **R8** "submit at any time, including after the deadline": flagged as a conflict with R2, which rejects late submissions.
-- R1 and R2 are well written and pass.
+- R1 and R2 are better written, but they still get findings, for example what happens to a file of exactly 20 MB, or what "marked as late" means. R2 is also flagged through its conflict with R8. The exact findings vary from run to run, so read them from the file, not from this script.
 > "Half the arguments in review come from requirements nobody can test. This catches them while the PM can still fix them."
 
 ### 3. Code vs. requirements, with confidence and traceability (2.5 minutes)

@@ -54,11 +54,38 @@ def settings_from(args) -> pipeline.Settings:
                              lint=not getattr(args, "skip_lint", True))
 
 
+def positive_rpm(value: str) -> float:
+    rpm = float(value)
+    if rpm <= 0:
+        raise argparse.ArgumentTypeError("--rpm must be greater than 0")
+    return rpm
+
+
+def add_rpm_option(s: argparse.ArgumentParser) -> None:
+    s.add_argument("--rpm", type=positive_rpm, help="at most this many LLM requests per minute, retries included "
+                   "(e.g. 20), to stay under a provider's per-minute limit instead of retrying; default: no spacing")
+
+
+def llm_from(args) -> LLM:
+    llm = LLM.from_env()
+    llm.rpm = getattr(args, "rpm", None)
+    return llm
+
+
+def print_provider_errors(state: dict) -> None:
+    errors = state.get("provider_errors") or []
+    if errors:
+        final = sum(1 for e in errors if e.get("final"))
+        print(f"Provider rejected {len(errors)} request(s); {final} got no answer after every retry. "
+              "Status and rate-limit headers are in results.json under provider_errors.")
+
+
 def add_judge_options(s: argparse.ArgumentParser) -> None:
     s.add_argument("--samples", type=int, default=3, help="self-consistency: judge runs per requirement (default 3; 1 disables)")
     s.add_argument("--temperature", type=float, default=0.7, help="temperature of the judge runs when --samples > 1 (default 0.7)")
     s.add_argument("--min-confidence", type=float, default=0.67, help="below this share of agreeing runs, ask a human (default 0.67)")
     s.add_argument("--no-verify", action="store_true", help="skip the verifier (critic) agent")
+    add_rpm_option(s)
 
 
 def print_statuses(state: dict) -> None:
@@ -75,20 +102,22 @@ def cmd_analyze(args) -> None:
         from . import graph
 
         runner = graph.analyze
-    state = runner(Path(args.repo), Path(args.prd), Path(args.run), LLM.from_env(), settings_from(args))
+    state = runner(Path(args.repo), Path(args.prd), Path(args.run), llm_from(args), settings_from(args))
     print_statuses(state)
     if not args.no_trace:
         untested = sum(1 for r in state["traceability"] if r["status"] == "untested")
         print(f"Traceability: {untested} of {len(state['traceability'])} criteria have no test. See {Path(args.run) / 'TRACEABILITY.md'}")
     u = state["usage"]
     print(f"LLM usage: {u['calls']} calls, {u['retries']} retries, {u['prompt_tokens'] + u['completion_tokens']} tokens, {u['seconds']:.1f}s")
+    print_provider_errors(state)
     print(f"Report: {Path(args.run) / 'REPORT.md'}")
 
 
 def cmd_lint_prd(args) -> None:
-    state = pipeline.lint_prd(Path(args.prd), Path(args.out), LLM.from_env())
+    state = pipeline.lint_prd(Path(args.prd), Path(args.out), llm_from(args))
     verdicts = {rid: r["verdict"] for rid, r in state["reviews"].items()}
     print(f"Reviewed {len(verdicts) + len(state['failures'])} requirements: {verdicts}. Needs human review: {list(state['failures'])}")
+    print_provider_errors(state)
     print(f"PRD review: {Path(args.out) / 'PRD_REVIEW.md'}")
 
 
@@ -103,9 +132,10 @@ def cmd_review_pr(args) -> None:
     pr_text = Path(args.pr_body_file).read_text(encoding="utf-8") if args.pr_body_file else None
     if args.engine == "graph":
         return _review_with_graph(args, pr_text)
-    result = review.review_pr(Path(args.repo), args.base, Path(args.prd), Path(args.run), LLM.from_env(),
+    result = review.review_pr(Path(args.repo), args.base, Path(args.prd), Path(args.run), llm_from(args),
                               requirements=args.requirements, pr_text=pr_text, settings=settings_from(args))
     _print_review(result, args.base)
+    print_provider_errors(result)
     if args.post:
         print(review.post_review(Path(args.repo), Path(result["review_path"]), args.pr) or "Comment posted.")
     else:
@@ -116,7 +146,7 @@ def _review_with_graph(args, pr_text: str | None) -> None:
     """LangGraph run with a human checkpoint: the graph pauses before posting until a person answers."""
     from . import graph
 
-    run = graph.ReviewRun(Path(args.repo), args.base, Path(args.prd), Path(args.run), LLM.from_env(),
+    run = graph.ReviewRun(Path(args.repo), args.base, Path(args.prd), Path(args.run), llm_from(args),
                           requirements=args.requirements, pr_text=pr_text, settings=settings_from(args),
                           post=args.post, pr=args.pr)
     out = run.start()
@@ -152,6 +182,10 @@ def print_metrics(name: str, m: dict) -> None:
           f"selective accuracy {pct(m['selective_accuracy'])} | abstentions that avoided a wrong verdict "
           f"{pct(m['abstentions_that_avoided_a_wrong_verdict'])}"
           + (f" | injection cases fooled: {len(m['fooled'])}/{m['adversarial_cases']}" if m["adversarial_cases"] else ""))
+    if m.get("incomplete"):
+        print(f"  INCOMPLETE [{name}]: not a measurement. Rerun when the provider limit has reset.")
+        for reason in m["incomplete"]:
+            print(f"    - {reason}")
 
 
 def cmd_eval(args) -> None:
@@ -174,15 +208,23 @@ def cmd_eval_suite(args) -> None:
     if not os.environ.get("LLM_API_KEY"):
         print("LLM_API_KEY is not set: skipping the accuracy evaluation and regression gate (nothing was measured).")
         return
+    from .evaluation import SUITES
+
+    by_name = {suite.name: suite for suite in SUITES}
+    suites = [by_name[name] for name in args.suite] if args.suite else SUITES
+    if args.update_baseline and sorted(x.name for x in suites) != sorted(by_name):
+        sys.exit("--update-baseline needs every suite in one run; drop --suite or list all of them.")
     baseline_path = Path(args.baseline)
     baseline = json.loads(baseline_path.read_text()) if baseline_path.exists() else {}
     out = Path(args.out)
     s = settings_from(args)
-    result = pipeline.eval_suite(out, LLM.from_env(), s, baseline=baseline)
+    llm = llm_from(args)
+    result = pipeline.eval_suite(out, llm, s, suites=suites, baseline=baseline)
     for name, m in result["results"].items():
         print_metrics(name, m)
     for note in result["notes"]:
         print(f"Note: {note}")
+    print_provider_errors({"provider_errors": llm.provider_errors})
     print(f"Details: {out / 'EVAL.md'}")
     if args.update_baseline:
         if result["failures"]:
@@ -190,7 +232,7 @@ def cmd_eval_suite(args) -> None:
         from .evaluation import new_baseline
 
         baseline_path.parent.mkdir(parents=True, exist_ok=True)
-        baseline_path.write_text(json.dumps(new_baseline(result["results"], LLM.from_env().model, result["settings"]), indent=2) + "\n")
+        baseline_path.write_text(json.dumps(new_baseline(result["results"], llm.model, result["settings"]), indent=2) + "\n")
         print(f"Baseline updated: {baseline_path}")
     elif result["failures"]:
         sys.exit("Regression gate FAILED: " + "; ".join(result["failures"]))
@@ -210,6 +252,7 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("lint-prd", help="review the PRD for vague, untestable, conflicting or unscoped requirements")
     s.add_argument("--prd", required=True)
     s.add_argument("--out", default="runs/prd-review", help="folder for PRD_REVIEW.md")
+    add_rpm_option(s)
     s.set_defaults(func=cmd_lint_prd)
 
     s = sub.add_parser("analyze", help="check the code against the PRD and write REPORT.md")
@@ -256,6 +299,8 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--out", default="runs/eval")
     s.add_argument("--baseline", default=str(HERE / "evals" / "baseline.json"))
     s.add_argument("--update-baseline", action="store_true", help="record this run as the new baseline")
+    s.add_argument("--suite", action="append", choices=["sample", "adversarial"],
+                   help="run only this suite; repeat to choose the order (default: sample, then adversarial)")
     add_judge_options(s)
     s.set_defaults(func=cmd_eval_suite, no_trace=True)
 

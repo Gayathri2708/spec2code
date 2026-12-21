@@ -116,15 +116,42 @@ def requirement_details(req: Requirement, a: Assessment) -> list[str]:
     return lines + [""]
 
 
-def usage_lines(usage: Usage, model: str) -> list[str]:
+def usage_lines(usage: Usage, model: str, provider_errors: list[dict] | None = None) -> list[str]:
     """Cost of the run per agent: calls, rejected answers retried, tokens and time in the model."""
     total_tokens = usage.prompt_tokens + usage.completion_tokens
     lines = [f"**LLM usage** ({model}): {usage.calls} calls, {usage.retries} invalid answers retried, "
-             f"{usage.http_retries} rate-limit retries, {total_tokens} tokens, {usage.seconds:.1f}s in the model.", ""]
+             f"{usage.http_retries} rate-limit retries, {usage.provider_failures} calls with no answer from the provider, "
+             f"{total_tokens} tokens, {usage.seconds:.1f}s in the model"
+             + (f", {usage.throttled_seconds:.1f}s waiting to stay under --rpm." if usage.throttled_seconds else "."), ""]
     if usage.by_agent:
-        lines += ["| Agent | Calls | Retries | Tokens | Seconds |", "|---|---|---|---|---|"]
+        lines += ["| Agent | Calls | Retries | No answer | Tokens | Seconds |", "|---|---|---|---|---|---|"]
         for agent, u in usage.by_agent.items():
-            lines.append(f"| {agent} | {u['calls']} | {u['retries']} | {u['prompt_tokens'] + u['completion_tokens']} | {u['seconds']:.1f} |")
+            lines.append(f"| {agent} | {u['calls']} | {u['retries']} | {u.get('provider_failures', 0)} | "
+                         f"{u['prompt_tokens'] + u['completion_tokens']} | {u['seconds']:.1f} |")
+    return lines + provider_error_lines(provider_errors or [])
+
+
+def provider_error_lines(errors: list[dict]) -> list[str]:
+    """Rejected requests: HTTP status and rate-limit headers, to tell a per-minute limit from a daily cap."""
+    if not errors:
+        return []
+    windows: dict[str, int] = {}
+    for e in errors:
+        key = e.get("window") or "not given"
+        windows[key] = windows.get(key, 0) + 1
+    final = [e for e in errors if e.get("final")]
+    lines = ["", f"**Provider rejections:** {len(errors)} request(s), {len(final)} with no answer after every retry. "
+             "Retry-after window: " + ", ".join(f"{k} {v}" for k, v in windows.items()) + ".", ""]
+    shown = final[-10:] or errors[-10:]
+    lines += [f"Last {len(shown)} {'unanswered' if final else 'rejected'} request(s) (headers as sent by the provider; "
+              "no response body is stored):", "",
+              "| Agent | HTTP | Retry-after | Remaining requests | Reset requests | Remaining tokens | Reset tokens |",
+              "|---|---|---|---|---|---|---|"]
+    for e in shown:
+        h = e.get("headers", {})
+        lines.append(f"| {e.get('agent', '')} | {e.get('status') or e.get('error', '')} | {h.get('retry-after', '–')} | "
+                     f"{h.get('x-ratelimit-remaining-requests', '–')} | {h.get('x-ratelimit-reset-requests', '–')} | "
+                     f"{h.get('x-ratelimit-remaining-tokens', '–')} | {h.get('x-ratelimit-reset-tokens', '–')} |")
     return lines
 
 

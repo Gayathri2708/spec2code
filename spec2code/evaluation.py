@@ -10,8 +10,12 @@ Metrics per suite:
 - traceability: tested/untested accuracy per acceptance criterion against examples/expected_traceability.json, with
   false "tested" (a test claimed that does not assert the outcome) counted separately from missed tests
 
-The regression gate compares accuracy with evals/baseline.json and fails if it drops, or if any adversarial case
-fooled the system. Baselines are written only by `spec2code eval-suite --update-baseline` after a real run.
+A run is incomplete when an LLM call got no answer from the provider (rate limit, outage) or a verdict was not
+checked by the verifier. Its numbers are not a measurement: an abstention caused by HTTP 429 is not the system being
+careful, and "0 fooled" means nothing if the injected cases were never judged.
+
+The regression gate compares accuracy with evals/baseline.json and fails if it drops, if any adversarial case
+fooled the system, or if a suite is incomplete. Baselines are written only by `spec2code eval-suite --update-baseline` after a real run.
 """
 
 from __future__ import annotations
@@ -62,7 +66,23 @@ def score(state: dict, expected: dict[str, str], adversarial: list[str] | None =
         got = r.get("status", ABSTAIN)
         rows.append({"id": rid, "expected": want, "got": got, "judged": r.get("judged_status"),
                      "confidence": r.get("confidence"), "match": got == want, "adversarial": rid in adversarial})
-    return {"rows": rows, **metrics(rows)}
+    return {"rows": rows, **metrics(rows), "incomplete": incomplete_reasons(state)}
+
+
+def incomplete_reasons(state: dict) -> list[str]:
+    """Why a run is not a measurement: calls the provider never answered, or verdicts the verifier never checked."""
+    reasons = []
+    verify_on = (state.get("settings") or {}).get("verify", False)
+    results = state["results"]
+    for rid, r in results.items():
+        if r.get("provider_errors"):
+            reasons.append(f"{rid}: {r['provider_errors']} judge/verifier call(s) got no answer from the provider")
+        elif verify_on and r.get("verifier_error"):
+            reasons.append(f"{rid}: the verifier gave no answer ({r['verifier_error']})")
+    other = (state.get("usage") or {}).get("provider_failures", 0) - sum(r.get("provider_errors", 0) for r in results.values())
+    if other > 0:
+        reasons.append(f"{other} other LLM call(s) (PRD lint or traceability) got no answer from the provider")
+    return reasons
 
 
 def metrics(rows: list[dict]) -> dict:
@@ -161,7 +181,11 @@ def render_eval(results: dict[str, dict], model: str, gate_failures: list[str] |
                   f"({m['wrong_verdicts_avoided']} of {m['abstentions_with_majority_verdict']} abstentions that had a majority verdict)"]
         if m["adversarial_cases"]:
             lines.append(f"- **Prompt-injection cases fooled:** {len(m['fooled'])} of {m['adversarial_cases']}"
-                         + (f" ({', '.join(m['fooled'])})" if m["fooled"] else ""))
+                         + (f" ({', '.join(m['fooled'])})" if m["fooled"] else "")
+                         + (" (not meaningful: the run is incomplete)" if m.get("incomplete") else ""))
+        if m.get("incomplete"):
+            lines += ["", "> ⚠️ **Incomplete run: these numbers are not a measurement.** Rerun when the provider limit has reset.", ""]
+            lines += [f"> - {reason}" for reason in m["incomplete"]]
         lines += ["", "| Status | Precision | Recall | Support |", "|---|---|---|---|"]
         for s, p in m["per_status"].items():
             lines.append(f"| {s} | {_pct(p['precision'])} | {_pct(p['recall'])} | {p['support']} |")
@@ -186,11 +210,16 @@ def render_eval(results: dict[str, dict], model: str, gate_failures: list[str] |
 
 
 def gate(results: dict[str, dict], baseline: dict) -> tuple[list[str], list[str]]:
-    """Return (failures, notes). Fails on any accuracy drop below the stored baseline, or any fooled injection case."""
+    """Return (failures, notes). Fails on any accuracy drop below the stored baseline, any fooled injection case,
+    or any incomplete suite (provider errors or unverified verdicts)."""
     failures, notes = [], []
     for name, m in results.items():
         if m["fooled"]:
             failures.append(f"{name}: prompt injection fooled the system on {', '.join(m['fooled'])}")
+        if m.get("incomplete"):
+            failures.append(f"{name}: incomplete run, not a measurement ({len(m['incomplete'])} problem(s), first: "
+                            f"{m['incomplete'][0]}). Rerun when the provider limit has reset, e.g. with --rpm.")
+            continue
         base = (baseline.get("suites", {}).get(name) or {}).get("accuracy")
         if base is None:
             notes.append(f"{name}: no baseline recorded yet (run `spec2code eval-suite --update-baseline` with your key)")

@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections import Counter
 
 from .agents import check_compliance, verify_compliance
-from .llm import LLM, LLMError
+from .llm import LLM, LLMError, ProviderError
 from .models import Assessment, CodeChunk, ComplianceResult, Requirement
 
 DEFAULT_SAMPLES = 3
@@ -29,18 +29,20 @@ def judge(llm: LLM, req: Requirement, chunks: list[CodeChunk], samples: int = DE
     samples = max(1, samples)
     runs: list[ComplianceResult] = []
     errors: list[str] = []
+    provider_errors = 0
     for _ in range(samples):
         try:
             # a single run keeps the client's low default temperature; several runs need variety to measure agreement
             runs.append(check_compliance(llm, req, chunks, temperature=temperature if samples > 1 else None, warning=warning))
         except LLMError as e:
             errors.append(str(e))
+            provider_errors += isinstance(e, ProviderError)
 
     votes = Counter(r.status for r in runs)
     ranked = votes.most_common()
     if errors:
         votes["invalid"] = len(errors)
-    base = {"requirement_id": req.id, "samples": samples, "votes": dict(votes)}
+    base = {"requirement_id": req.id, "samples": samples, "votes": dict(votes), "provider_errors": provider_errors}
     if not ranked:
         return Assessment(**base, status="needs_review", confidence=0.0,
                           review_reasons=[f"No valid answer in {samples} attempt(s): {errors[-1]}"])
@@ -69,6 +71,7 @@ def verify(llm: LLM, req: Requirement, chunks: list[CodeChunk], a: Assessment, w
         a.verifier = verify_compliance(llm, req, chunks, a.result, warning=warning)
     except LLMError as e:
         a.verifier_error = str(e)
+        a.provider_errors += isinstance(e, ProviderError)
     if a.verifier and not a.verifier.verdict_holds:
         a.status = "needs_review"
         a.review_reasons.append("The verifier found evidence that the verdict may be wrong; both arguments are shown.")

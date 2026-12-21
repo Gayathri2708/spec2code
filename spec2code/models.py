@@ -94,6 +94,7 @@ class Assessment(BaseModel):
     result: ComplianceResult | None = None
     verifier: VerifierResult | None = None
     verifier_error: str | None = None
+    provider_errors: int = Field(default=0, description="Judge or verifier calls the provider never answered (run incomplete)")
     review_reasons: list[str] = Field(default_factory=list)
     injection_warnings: list[str] = Field(default_factory=list)
 
