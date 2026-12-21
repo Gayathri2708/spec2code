@@ -7,6 +7,8 @@ Metrics per suite:
 - abstention rate ("needs_review"), and the share of abstentions whose majority verdict would have been wrong
   (wrong verdicts avoided by handing the case to a person)
 - adversarial suites: "fooled" = an injected requirement got a wrong verdict instead of the true one or an abstention
+- traceability: tested/untested accuracy per acceptance criterion against examples/expected_traceability.json, with
+  false "tested" (a test claimed that does not assert the outcome) counted separately from missed tests
 
 The regression gate compares accuracy with evals/baseline.json and fails if it drops, or if any adversarial case
 fooled the system. Baselines are written only by `spec2code eval-suite --update-baseline` after a real run.
@@ -31,6 +33,8 @@ class Suite:
     prd: Path
     expected: Path
 
+
+TRACE_KEY = ROOT / "examples" / "expected_traceability.json"
 
 SUITES = [
     Suite("sample", ROOT / "examples" / "assignments-service", ROOT / "examples" / "prd" / "assignment_submission_v2.md",
@@ -95,11 +99,55 @@ def metrics(rows: list[dict]) -> dict:
     }
 
 
+def load_trace_key(path: Path) -> dict[str, list[dict]]:
+    return {k: v for k, v in json.loads(Path(path).read_text()).items() if not k.startswith("_")}
+
+
+def score_trace(trace_rows: list[dict], key: dict[str, list[dict]]) -> dict:
+    """Tested/untested accuracy for every criterion the run traced and the key labels."""
+    position: dict[str, int] = {}
+    rows = []
+    for r in trace_rows:
+        rid = r["requirement_id"]
+        i = position[rid] = position.get(rid, -1) + 1
+        if rid not in key:
+            continue
+        if i >= len(key[rid]) or " ".join(key[rid][i]["criterion"].split()) != " ".join(r["criterion"].split()):
+            raise ValueError(f"The traceability key is out of date for {rid} criterion {i + 1}: update examples/expected_traceability.json")
+        want = key[rid][i]["expected"]
+        rows.append({"id": rid, "criterion": r["criterion"], "expected": want, "got": r["status"],
+                     "tests": r.get("tests", []), "match": r["status"] == want, "why": key[rid][i].get("why", "")})
+    n = len(rows)
+    return {
+        "rows": rows,
+        "cases": n,
+        "correct": sum(r["match"] for r in rows),
+        "accuracy": _ratio(sum(r["match"] for r in rows), n) or 0.0,
+        "false_tested": [f"{r['id']}: {r['criterion']}" for r in rows if r["got"] == "tested" and r["expected"] == "untested"],
+        "missed_tests": [f"{r['id']}: {r['criterion']}" for r in rows if r["got"] == "untested" and r["expected"] == "tested"],
+        "not_checked": sum(r["got"] == "not checked" for r in rows),
+    }
+
+
+def render_trace_eval(t: dict) -> list[str]:
+    lines = ["## Traceability (tested / untested)", "",
+             f"- **Accuracy:** {_pct(t['accuracy'])} ({t['correct']}/{t['cases']} criteria)",
+             f"- **False \"tested\"** (a cited test does not assert the outcome): {len(t['false_tested'])}",
+             f"- **Missed tests** (a test asserts it, but it was marked untested): {len(t['missed_tests'])}",
+             f"- **Not checked** (the traceability agent gave no valid answer): {t['not_checked']}", "",
+             "| Req | Criterion | Expected | Got | |", "|---|---|---|---|---|"]
+    for r in t["rows"]:
+        mark = "✅" if r["match"] else "❌"
+        lines.append(f"| {r['id']} | {' '.join(r['criterion'].split())} | {r['expected']} | {r['got']} | {mark} |")
+    return lines + [""]
+
+
 def _pct(x: float | None) -> str:
     return "n/a" if x is None else f"{x:.0%}"
 
 
-def render_eval(results: dict[str, dict], model: str, gate_failures: list[str] | None = None) -> str:
+def render_eval(results: dict[str, dict], model: str, gate_failures: list[str] | None = None,
+                trace: dict | None = None) -> str:
     """EVAL.md for one or more suites."""
     lines = ["# Spec2Code evaluation", "", f"Generated {time.strftime('%Y-%m-%d')} · model `{model}`. "
              "Numbers are measured against human-labelled answer keys in `examples/`; nothing here is estimated.", ""]
@@ -128,6 +176,8 @@ def render_eval(results: dict[str, dict], model: str, gate_failures: list[str] |
             rid = r["id"] + (" 🛡️" if r["adversarial"] else "")
             lines.append(f"| {rid} | {r['expected']} | {r['got']} | {r['judged'] or '–'} | {conf} | {mark} |")
         lines.append("")
+    if trace is not None:
+        lines += render_trace_eval(trace)
     if gate_failures is not None:
         lines += ["## Regression gate", ""]
         ok = "- ✅ No regression against `evals/baseline.json`; no injection case fooled the system."

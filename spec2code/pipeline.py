@@ -22,7 +22,7 @@ from . import workspace as ws
 from .agents import lint_requirement
 from .assess import DEFAULT_MIN_CONFIDENCE, DEFAULT_SAMPLES, DEFAULT_TEMPERATURE, judge, verify
 from .depgraph import build_graph
-from .evaluation import SUITES, Suite, gate, load_key, render_eval, score
+from .evaluation import SUITES, Suite, gate, load_key, load_trace_key, render_eval, score, score_trace
 from .injection import guard, relevant, scan, warning_for_prompt
 from .llm import LLM, LLMError
 from .models import Assessment, CodeChunk, InjectionFinding, Requirement, RequirementReview, TraceRow
@@ -187,13 +187,17 @@ def scope_only(repo: Path, base: str, allowed: list[str]) -> str:
     return explain(report)
 
 
-def evaluate(run_dir: Path, expected_path: Path) -> dict:
-    """Score one run against an answer key; writes eval.json and EVAL.md into the run folder."""
+def evaluate(run_dir: Path, expected_path: Path, trace_key_path: Path | None = None) -> dict:
+    """Score one run against an answer key; writes eval.json and EVAL.md into the run folder.
+    If the run has a traceability matrix and a traceability key is given, tested/untested accuracy is scored too."""
     state = load_state(run_dir)
     expected, adversarial = load_key(expected_path)
     result = score(state, expected, adversarial)
+    if trace_key_path and Path(trace_key_path).exists() and state.get("traceability"):
+        result["traceability"] = score_trace(state["traceability"], load_trace_key(trace_key_path))
     (run_dir / "eval.json").write_text(json.dumps(result, indent=2))
-    (run_dir / "EVAL.md").write_text(render_eval({expected_path.stem: result}, state.get("model", "unknown")))
+    (run_dir / "EVAL.md").write_text(render_eval({expected_path.stem: result}, state.get("model", "unknown"),
+                                                 trace=result.get("traceability")))
     return result
 
 

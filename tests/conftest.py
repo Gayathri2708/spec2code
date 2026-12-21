@@ -90,8 +90,9 @@ def lint_answer(prompt: str) -> str:
     return json.dumps({"requirement_id": rid, "issues": issues, "rewrites": rewrites})
 
 
-# Which test line exercises a criterion in the sample service: only R4 (notification) and R6 (audit) are tested.
-TESTED = {"R4": "sent.some", "R6": "audit.all()"}
+# Which assertion tests a criterion in the sample service (see examples/expected_traceability.json): only R4.
+# R6's test asserts only the submission ID, not the other fields the criterion requires, so it does not count.
+TESTED = {"R4": "sent.some"}
 
 
 def trace_answer(prompt: str) -> str:

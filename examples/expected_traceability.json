@@ -1,0 +1,45 @@
+{
+  "_note": "Human-labelled traceability for examples/prd/assignment_submission_v2.md against examples/assignments-service (and the adversarial copy, whose tests are identical). A criterion is 'tested' only if a test asserts the criterion's expected outcome; running the same code path does not count. The only test is test/submission.test.js (lines 7-16).",
+  "R1": [
+    {"criterion": "Only PDF and DOCX files are accepted; any other type is rejected with HTTP 415 and a clear message.",
+     "expected": "untested",
+     "why": "The test submits a PDF (line 11) but never submits another type or asserts a 415 rejection."},
+    {"criterion": "Files larger than 20 MB are rejected with HTTP 413 and a clear message.",
+     "expected": "untested",
+     "why": "No test submits a large file or asserts a 413 rejection."}
+  ],
+  "R2": [
+    {"criterion": "A submission after the assignment deadline is rejected with HTTP 409 and the message \"Deadline has passed\".",
+     "expected": "untested",
+     "why": "No test involves a deadline."},
+    {"criterion": "If the assignment allows late submissions, a late submission is accepted and marked as late.",
+     "expected": "untested",
+     "why": "No test involves late submissions."}
+  ],
+  "R3": [
+    {"criterion": "The submit request responds as soon as the file is saved, without waiting for conversion or virus scanning.",
+     "expected": "untested",
+     "why": "No test checks response timing or that processing is deferred."},
+    {"criterion": "Conversion and scanning run in the background; the submission status moves from \"processing\" to \"ready\" (or \"failed\").",
+     "expected": "untested",
+     "why": "Line 13 asserts status 'submitted'; no test asserts the processing -> ready/failed transition."}
+  ],
+  "R4": [
+    {"criterion": "The learner receives a notification confirming the submission.",
+     "expected": "tested",
+     "why": "Line 15 asserts that a notification was sent to the submitting learner after submit."}
+  ],
+  "R5": [
+    {"criterion": "The evaluator list endpoint returns at most 20 submissions per page by default.",
+     "expected": "untested",
+     "why": "No test calls the evaluator list."},
+    {"criterion": "The response includes the total count and supports a page parameter.",
+     "expected": "untested",
+     "why": "No test calls the evaluator list."}
+  ],
+  "R6": [
+    {"criterion": "Every submission is audit-logged with the learner ID, assignment ID, submission ID and timestamp.",
+     "expected": "untested",
+     "why": "Line 14 asserts only that an audit entry with the submission ID exists; it does not assert the learner ID, assignment ID or timestamp the criterion requires."}
+  ]
+}

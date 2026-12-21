@@ -38,6 +38,25 @@ def is_test(path: str) -> bool:
         or "_test." in name
 
 
+# Assertion calls in common test frameworks: node:assert / chai / jest / vitest / tap / pytest / unittest / Dart test.
+ASSERTION = re.compile(
+    r"\bassert\w*\b"                                  # assert, assert.equal(...), assertEquals, Python assert
+    r"|\bexpect\s*\("                                 # jest / chai / Dart expect(...)
+    r"|\.should\b"                                     # chai should
+    r"|\.to(?:Be|Equal|StrictEqual|Have|Throw|Match|Contain|Reject|Resolve)\w*\s*\("  # jest matchers
+    r"|\bt\.(?:is|not|ok|notOk|equal|deepEqual|same|true|false|throws|rejects|match)\s*\("  # tap / ava
+    r"|\bpytest\.raises\b"
+)
+
+
+def is_assertion(line: str) -> bool:
+    """A line that asserts an outcome, as opposed to setting up data or calling code. Comments never count."""
+    stripped = line.strip()
+    if not stripped or stripped.startswith(("//", "#", "/*", "*")):
+        return False
+    return bool(ASSERTION.search(stripped))
+
+
 def source_files(root: Path) -> list[Path]:
     files = []
     for path in sorted(root.rglob("*")):

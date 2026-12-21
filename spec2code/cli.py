@@ -155,8 +155,16 @@ def print_metrics(name: str, m: dict) -> None:
 
 
 def cmd_eval(args) -> None:
-    result = pipeline.evaluate(Path(args.run), Path(args.expected))
+    result = pipeline.evaluate(Path(args.run), Path(args.expected), Path(args.expected_trace))
     print_metrics(Path(args.expected).stem, result)
+    t = result.get("traceability")
+    if t:
+        print(f"[traceability] tested/untested accuracy {t['accuracy']:.0%} ({t['correct']}/{t['cases']} criteria) | "
+              f"false 'tested': {len(t['false_tested'])} | missed tests: {len(t['missed_tests'])} | not checked: {t['not_checked']}")
+        for item in t["false_tested"]:
+            print(f"  FALSE TESTED  {item}")
+        for item in t["missed_tests"]:
+            print(f"  MISSED TEST   {item}")
     print(f"Details: {Path(args.run) / 'EVAL.md'}")
 
 
@@ -240,6 +248,8 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("eval", help="score a run against a human answer key: accuracy, precision/recall, confusion, abstentions")
     s.add_argument("--run", default="runs/latest")
     s.add_argument("--expected", default=str(HERE / "examples" / "expected_statuses.json"))
+    s.add_argument("--expected-trace", default=str(HERE / "examples" / "expected_traceability.json"),
+                   help="traceability answer key; used when the run has a traceability matrix")
     s.set_defaults(func=cmd_eval)
 
     s = sub.add_parser("eval-suite", help="run the sample and adversarial suites and the regression gate (needs LLM_API_KEY)")

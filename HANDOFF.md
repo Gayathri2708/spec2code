@@ -8,7 +8,7 @@ This is Spec2Code v2, published as a single commit on `main`. It turns Spec2Code
 |---|---|---|
 | 0 | Code generation removed: no fix agent, no `fix` or `pr` commands, read-only git helpers | `agents.py`, `workspace.py` |
 | 1 | `lint-prd`: static rules plus a PRD quality agent find vague or untestable criteria, missing edge cases, conflicts and missing scope, and suggest rewrites | `prd.py`, `agents.py`, `examples/prd/weak_prd.md` |
-| 2 | Traceability: criterion → code evidence → tests. Untested criteria get Given/When/Then ideas as text | `traceability.py`, `repo.py` |
+| 2 | Traceability: criterion → code evidence → tests. A test counts only if its cited line asserts the criterion's outcome. Untested criteria get Given/When/Then ideas as text. Scored by `eval` against `examples/expected_traceability.json` | `traceability.py`, `repo.py` |
 | 3 | Self-consistency (3 judge runs at temperature 0.7, majority vote, confidence) and a verifier agent that tries to prove the verdict wrong. Uncertain cases go to "needs human review" | `assess.py` |
 | 4 | `review-pr`: checks only the requirements a PR claims, runs the scope guard on the diff, writes `REVIEW.md` as a PR comment, and posts it only with `--post`. Includes a GitHub Action | `review.py`, `.github/workflows/spec2code-review.yml` |
 | 5 | Evals: accuracy, precision/recall, confusion matrix, abstentions. Prompt-injection fixture and defences. Regression gate against `evals/baseline.json` | `evaluation.py`, `injection.py`, `examples/adversarial-service/` |
@@ -42,9 +42,11 @@ See `README.md` for details and `DEMO.md` for the 12-minute manager demo.
 ## What passed
 
 - `ruff check .`: clean.
-- `pytest -q`: 69 passed, with no network and no API key (a fake model stands in for the LLM; everything else runs for real).
+- `pytest -q`: 89 passed, with no network and no API key (a fake model stands in for the LLM; everything else runs for real).
 - `npm test` passes in both `examples/assignments-service` and `examples/adversarial-service`.
 - Every command in `DEMO.md`'s dry run worked through the real CLI with the fake model.
+
+- First real run (`--samples 1 --no-verify`, Groq `openai/gpt-oss-120b`, 2026-12-21): status 5/6 before the R5 answer-key correction (the miss was a labelling error); traceability 8/10 when scored afterwards against the new key. See README, Accuracy.
 
 ## Not yet verified
 

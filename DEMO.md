@@ -44,7 +44,7 @@ Show `examples/prd/weak_prd.md`, then `runs/prd/PRD_REVIEW.md`.
 Open `runs/demo/REPORT.md`.
 - The summary table: done, partial or missing, plus **Confidence** and **Verifier**. "Each requirement is judged three times. If the runs disagree, it goes to a person. Then a second agent tries to prove the verdict wrong using the same code."
 - Open one requirement and show the `file:line` evidence. "It must cite code it actually saw. Comments don't count as evidence, and anything else is rejected and retried."
-- Open `TRACEABILITY.md`: each criterion → the code → the test that exercises it. In the sample only the notification and audit criteria have a test, so most rows should be ⚠️ untested (check your dry run). Show the Given/When/Then suggestions. "Test ideas as text; engineers write the tests."
+- Open `TRACEABILITY.md`: each criterion → the code → the test that asserts it. A test only counts if it asserts the criterion's expected outcome; running the same code doesn't count. In the sample only the notification criterion has such a test (the audit test checks only the submission ID), so the answer key expects 9 of 10 rows ⚠️ untested (check your dry run, and `spec2code eval` scores it). Show the Given/When/Then suggestions. "Test ideas as text; engineers write the tests."
 
 ### 4. A pull request with a scope warning (3 minutes)
 "An engineer opened a PR for R5, pagination." Show `examples/demo/PR_BODY.md`, then `runs/review/REVIEW.md` (this is exactly what the GitHub comment looks like).

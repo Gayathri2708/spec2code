@@ -104,7 +104,7 @@ class TestLink(BaseModel):
     __test__ = False  # not a pytest class
 
     path: str
-    line: int = Field(description="A line inside one of the TEST excerpts shown, where the behaviour is exercised or asserted")
+    line: int = Field(description="The assertion line inside the TEST excerpts that checks this criterion's expected outcome")
     reason: str
 
 
@@ -121,7 +121,7 @@ class TestCaseSuggestion(BaseModel):
 
 class CriterionTrace(BaseModel):
     criterion: str
-    tests: list[TestLink] = Field(default_factory=list, description="Tests that actually exercise this criterion")
+    tests: list[TestLink] = Field(default_factory=list, description="Tests that assert this criterion's expected outcome")
     suggested_tests: list[TestCaseSuggestion] = Field(default_factory=list, description="Only when no test exercises it: 1-3 cases")
 
 
