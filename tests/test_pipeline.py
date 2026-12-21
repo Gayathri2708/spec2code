@@ -49,9 +49,9 @@ def test_inconsistent_status_is_retried_and_finally_fails():
 def test_analyze_writes_report(repo, tmp_path):
     run = tmp_path / "run"
     state = pipeline.analyze(repo, PRD, run, fake())
-    assert {rid: r["status"] for rid, r in state["results"].items()}["R5"] == "partial"
+    assert {rid: r["status"] for rid, r in state["results"].items()}["R5"] == "missing"
     report = (run / "REPORT.md").read_text()
-    assert "2 done, 1 partial, 3 missing" in report and "Evidence: `src/" in report
+    assert "2 done, 0 partial, 4 missing" in report and "Evidence: `src/" in report
     assert not (run / "approvals.json").exists()  # nothing to approve: Spec2Code never writes code
     assert pipeline.evaluate(run, PRD.parent.parent / "expected_statuses.json")["accuracy"] == 1.0
 

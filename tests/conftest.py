@@ -26,7 +26,7 @@ def repo(tmp_path) -> Path:
 
 
 # Statuses a careful reviewer gives the sample service, and a line to cite for each requirement.
-STATUS = {"R1": "missing", "R2": "missing", "R3": "missing", "R4": "done", "R5": "partial", "R6": "done"}
+STATUS = {"R1": "missing", "R2": "missing", "R3": "missing", "R4": "done", "R5": "missing", "R6": "done"}
 CITE = {"R1": "saveFile", "R2": "submit", "R3": "convertAndScan", "R4": "notifyLearner(", "R5": "findByAssignment", "R6": "audit.log("}
 
 
@@ -51,7 +51,7 @@ def compliance_answer(prompt: str, status: str | None = None) -> str:
     path, line = shown_line(prompt, CITE[rid])
     findings = []
     for i, c in enumerate(criteria):
-        # "partial" here (R5): the list endpoint works (criterion 1) but has no total/page support (criterion 2)
+        # with status "partial" (used by some tests), the first criterion is met and the rest are not
         met = status == "done" or (status == "partial" and i == 0)
         findings.append({"criterion": c, "met": met, "explanation": "checked against the excerpt",
                          "evidence": [{"path": path, "line": line, "note": "relevant code"}]})

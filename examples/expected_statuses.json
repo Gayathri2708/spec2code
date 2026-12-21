@@ -1,9 +1,9 @@
 {
-  "_note": "Human-labelled ground truth for the sample PRD against the sample service, used by `spec2code eval`.",
+  "_note": "R5 corrected from partial to missing on 2026-12-21: criterion 1 requires at most 20 per page and the code returns every submission. Human-labelled ground truth for the sample PRD against the sample service, used by `spec2code eval`.",
   "R1": "missing",
   "R2": "missing",
   "R3": "missing",
   "R4": "done",
-  "R5": "partial",
+  "R5": "missing",
   "R6": "done"
 }

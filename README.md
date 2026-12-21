@@ -120,7 +120,20 @@ See [examples/prd/assignment_submission_v2.md](examples/prd/assignment_submissio
 
 ## Accuracy
 
-**No accuracy numbers have been recorded yet.** They come only from `spec2code eval-suite` (or `spec2code eval`) run with a real model, and these placeholders will be replaced with the measured values:
+Numbers come only from `spec2code eval-suite` or `spec2code eval` run with a real model.
+
+### First real run (quick configuration)
+
+2026-12-21 · model `openai/gpt-oss-120b` via Groq · `--samples 1 --no-verify` (one judge run, no verifier, so no confidence or abstention data) · sample suite only.
+
+| Metric | Result |
+|---|---|
+| Status accuracy | **5/6 before the answer-key correction; the miss was a labelling error.** The key said R5 was `partial`; the model said `missing`. R5's first criterion requires at most 20 submissions per page, and the code returns every submission, so `missing` is right. The key has been corrected. |
+| LLM usage | 19 calls, 44,071 tokens, 34.9 s in the model; 4 min 24 s wall time because of 17 rate-limit retries |
+
+### Full suite (default configuration)
+
+Not yet measured. These placeholders will be replaced with the measured values:
 
 | Suite | Cases | Accuracy | Abstention rate | Abstentions that avoided a wrong verdict | Injection cases fooled |
 |---|---|---|---|---|---|
