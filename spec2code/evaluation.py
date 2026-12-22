@@ -180,6 +180,7 @@ def render_run(run: dict | None) -> str:
                   f"verifier {'on' if run['verify'] else 'off'}", f"k {run['k']}",
                   f"lint {'on' if run['lint'] else 'off'}", f"trace {'on' if run['trace'] else 'off'}"]
     parts.append(f"rpm {run['rpm']:g}" if run.get("rpm") else "rpm not set")
+    parts.append(f"max wait {run['max_wait']:g} s" if run.get("max_wait") else "max wait not set")
     return "**Run:** " + " · ".join(parts)
 
 

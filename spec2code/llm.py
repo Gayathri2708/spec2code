@@ -8,7 +8,8 @@ and provider error bodies are never echoed or stored (they can contain account d
 
 When the provider rejects a request (429 or 5xx), only the HTTP status and the rate-limit headers are recorded in
 `LLM.provider_errors`, so a run shows whether it hit a per-minute or a longer (e.g. daily) cap. `rpm` spaces requests
-out so a long run stays under a per-minute limit instead of retrying.
+out so a long run stays under a per-minute limit instead of retrying. `max_wait` honours a provider's retry-after up
+to that many seconds and fails at once when it asks for longer (e.g. a daily cap), instead of retrying uselessly.
 """
 
 from __future__ import annotations
@@ -103,6 +104,7 @@ class LLM:
     transport: httpx.BaseTransport | None = field(default=None, repr=False)
     sleep: Callable[[float], None] = field(default=time.sleep, repr=False)
     rpm: float | None = None  # at most this many requests per minute (None: no spacing)
+    max_wait: float | None = None  # honour retry-after up to this many seconds; None: wait at most 30 s and retry
     clock: Callable[[], float] = field(default=time.monotonic, repr=False)
     provider_errors: list[dict] = field(default_factory=list, repr=False)
     _next_request: float = field(default=0.0, repr=False)
@@ -157,11 +159,14 @@ class LLM:
                     raise ProviderError(f"Could not reach the LLM provider ({type(e).__name__})") from None
                 self.usage.seconds += time.perf_counter() - start
                 retry = resp.status_code in RETRYABLE_STATUS and attempt < self.max_http_retries
+                wait = _retry_after(resp, attempt, self.max_wait) if retry else None
+                if wait is None:  # not retryable, out of retries, or the provider asks for longer than max_wait
+                    retry = False
                 if resp.status_code >= 400:
                     self.provider_errors.append(rate_limit_record(resp, self._agent, attempt, final=not retry))
                 if retry:
                     self.usage.http_retries += 1
-                    self.sleep(_retry_after(resp, attempt))
+                    self.sleep(wait)
                     continue
                 if resp.status_code >= 400:
                     # never echo or store provider bodies: they can contain account details
@@ -214,11 +219,15 @@ class LLM:
         raise LLMError(f"Model output still invalid after {retries + 1} attempts: {last_error}")
 
 
-def _retry_after(resp: httpx.Response, attempt: int) -> float:
+def _retry_after(resp: httpx.Response, attempt: int, max_wait: float | None = None) -> float | None:
+    """Seconds to wait before retrying, or None when the provider asks for longer than `max_wait` (do not retry)."""
     try:
-        return min(float(resp.headers.get("retry-after", "")), 30.0)
+        asked = float(resp.headers.get("retry-after", ""))
     except ValueError:
         return float(min(2 ** attempt, 30))
+    if max_wait is None:
+        return min(asked, 30.0)
+    return asked if asked <= max_wait else None
 
 
 def _strip_fences(text: str) -> str:

@@ -61,14 +61,25 @@ def positive_rpm(value: str) -> float:
     return rpm
 
 
+def positive_seconds(value: str) -> float:
+    seconds = float(value)
+    if seconds <= 0:
+        raise argparse.ArgumentTypeError("--max-wait must be greater than 0")
+    return seconds
+
+
 def add_rpm_option(s: argparse.ArgumentParser) -> None:
     s.add_argument("--rpm", type=positive_rpm, help="at most this many LLM requests per minute, retries included "
                    "(e.g. 20), to stay under a provider's per-minute limit instead of retrying; default: no spacing")
+    s.add_argument("--max-wait", type=positive_seconds, help="when rate-limited, wait as long as the provider's "
+                   "retry-after asks, up to this many seconds (e.g. 1200); if it asks for longer, stop that call at once. "
+                   "Default: wait at most 30 s and retry")
 
 
 def llm_from(args) -> LLM:
     llm = LLM.from_env()
     llm.rpm = getattr(args, "rpm", None)
+    llm.max_wait = getattr(args, "max_wait", None)
     return llm
 
 

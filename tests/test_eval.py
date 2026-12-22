@@ -249,6 +249,7 @@ def test_runs_record_commit_model_and_every_setting(tmp_path):
     md = (tmp_path / "EVAL.md").read_text()
     assert f"Spec2Code commit `{run['commit']}`" in md
     assert "samples 3 · temperature 0.7 · min confidence 0.67 · verifier on" in md and "rpm 20" in md
+    assert run["max_wait"] is None and "max wait not set" in md
 
 
 def test_old_runs_say_their_provenance_was_not_recorded():

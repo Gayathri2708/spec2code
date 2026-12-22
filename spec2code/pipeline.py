@@ -62,7 +62,7 @@ def provenance(llm: LLM, s: Settings | None = None) -> dict:
         pass
     return {"commit": commit, "uncommitted_changes": dirty, "model": llm.model,
             "provider": urlparse(llm.base_url).netloc or llm.base_url, "rpm": llm.rpm,
-            **(asdict(s) if s else {})}
+            "max_wait": llm.max_wait, **(asdict(s) if s else {})}
 
 
 def check_run_dir(repo: Path, run_dir: Path) -> None:

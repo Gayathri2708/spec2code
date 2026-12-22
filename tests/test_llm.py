@@ -111,3 +111,27 @@ def test_usage_merge_adds_counters_and_agents():
     a.merge(b)
     assert (a.calls, a.provider_failures, a.throttled_seconds) == (5, 1, 1.5)
     assert a.by_agent == {"judge": {"calls": 3}, "verifier": {"calls": 2}}
+
+
+def test_max_wait_honours_a_long_retry_after_within_the_limit():
+    slept = []
+    responses = iter([httpx.Response(429, headers={"retry-after": "400"}), ok('{"value": 4}')])
+    llm = LLM(base_url="https://llm.invalid/v1", api_key=SECRET, model="m",
+              transport=httpx.MockTransport(lambda r: next(responses)), sleep=slept.append, max_wait=1200)
+    assert llm.structured("s", "u", Answer).value == 4
+    assert slept == [400.0] and llm.provider_errors[0]["final"] is False
+
+
+def test_max_wait_stops_at_once_when_the_provider_asks_for_longer():
+    seen, slept = [], []
+
+    def handler(request):
+        seen.append(1)
+        return httpx.Response(429, headers={"retry-after": "5000"})
+
+    llm = LLM(base_url="https://llm.invalid/v1", api_key=SECRET, model="m",
+              transport=httpx.MockTransport(handler), sleep=slept.append, max_wait=1200)
+    with pytest.raises(ProviderError, match="HTTP 429"):
+        llm.structured("s", "u", Answer)
+    assert len(seen) == 1 and slept == [] and llm.usage.http_retries == 0 and llm.usage.provider_failures == 1
+    assert llm.provider_errors[0]["final"] is True and llm.provider_errors[0]["retry_after_s"] == 5000.0
