@@ -153,7 +153,7 @@ Generated from the files in [docs/sample-results/](docs/sample-results/) by `pyt
 - **review-pr** on `feature/r5-pagination` (claimed: **R5**): overall risk 🔴 HIGH.
 - **LLM usage (analyze):** 36 calls, 6 invalid answers retried, 0 rate-limit retries, 0 calls with no answer from the provider, 87339 tokens, 50.1s in the model, 650.3s waiting to stay under --rpm.
 
-Spec2Code commit `c5c159fb6164dc6d62ec7422d51d29eb89caafc7` · model `openai/gpt-oss-120b` via api.groq.com · samples 3 · temperature 0.7 · min confidence 0.67 · verifier on · k 6 · lint off · trace on · rpm 3 · max wait 120 s
+Settings, from each run's own record: **analyze** Spec2Code commit `c5c159fb6164dc6d62ec7422d51d29eb89caafc7` · model `openai/gpt-oss-120b` via api.groq.com · samples 3 · temperature 0.7 · min confidence 0.67 · verifier on · k 6 · lint off · trace on · rpm 3 · max wait 120 s; **review-pr** Spec2Code commit `c5c159fb6164dc6d62ec7422d51d29eb89caafc7` · model `openai/gpt-oss-120b` via api.groq.com · samples 3 · temperature 0.7 · min confidence 0.67 · verifier on · k 6 · lint off · trace on · rpm 3 · max wait 120 s.
 <!-- results:end -->
 
 The answer keys are [examples/expected_statuses.json](examples/expected_statuses.json), [examples/expected_adversarial.json](examples/expected_adversarial.json) and, for tested/untested per criterion, [examples/expected_traceability.json](examples/expected_traceability.json). Six requirements is a small benchmark: treat it as a smoke test of the method, not a general accuracy claim.

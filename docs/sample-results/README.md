@@ -11,8 +11,6 @@ so it can be read without running anything. Everything below the heading is gene
 - **Model:** `openai/gpt-oss-120b` via api.groq.com
 - **Spec2Code commit:** `c5c159fb6164dc6d62ec7422d51d29eb89caafc7`
 
-Spec2Code commit `c5c159fb6164dc6d62ec7422d51d29eb89caafc7` · model `openai/gpt-oss-120b` via api.groq.com · samples 3 · temperature 0.7 · min confidence 0.67 · verifier on · k 6 · lint off · trace on · rpm 3 · max wait 120 s
-
 | File | Command | LLM cost |
 |---|---|---|
 | [PRD_REVIEW-weak_prd.md](PRD_REVIEW-weak_prd.md) | `lint-prd --prd examples/prd/weak_prd.md` | 4 LLM calls, 0 retries, 10352 tokens |
@@ -20,7 +18,14 @@ Spec2Code commit `c5c159fb6164dc6d62ec7422d51d29eb89caafc7` · model `openai/gpt
 | [REPORT.md](REPORT.md), [TRACEABILITY.md](TRACEABILITY.md) | `analyze` on `main` (`--skip-lint`) | 36 calls, 6 invalid answers retried, 0 rate-limit retries, 0 calls with no answer from the provider, 87339 tokens, 50.1s in the model, 650.3s waiting to stay under --rpm. |
 | [EVAL.md](EVAL.md) | `eval` of the analyze run against the answer keys | none |
 | [REVIEW.md](REVIEW.md) | `review-pr` on `feature/r5-pagination`, `--requirements R5` | see its footer |
+
+Settings of each run, rendered from its own provenance record in [provenance.json](provenance.json):
+
+- **lint-prd weak_prd:** Spec2Code commit `c5c159fb6164dc6d62ec7422d51d29eb89caafc7` · model `openai/gpt-oss-120b` via api.groq.com · rpm 20 · max wait 120 s
+- **lint-prd assignment_submission_v2:** Spec2Code commit `c5c159fb6164dc6d62ec7422d51d29eb89caafc7` · model `openai/gpt-oss-120b` via api.groq.com · rpm 20 · max wait 120 s
+- **analyze:** Spec2Code commit `c5c159fb6164dc6d62ec7422d51d29eb89caafc7` · model `openai/gpt-oss-120b` via api.groq.com · samples 3 · temperature 0.7 · min confidence 0.67 · verifier on · k 6 · lint off · trace on · rpm 3 · max wait 120 s
+- **review-pr:** Spec2Code commit `c5c159fb6164dc6d62ec7422d51d29eb89caafc7` · model `openai/gpt-oss-120b` via api.groq.com · samples 3 · temperature 0.7 · min confidence 0.67 · verifier on · k 6 · lint off · trace on · rpm 3 · max wait 120 s
 <!-- results:end -->
 
-The machine-readable `results.json` / `eval.json` files are not copied here: they contain absolute local paths.
+The full `results.json` / `eval.json` files are not copied here because they contain absolute local paths; [provenance.json](provenance.json) keeps only each run's `run` record (commit, model, provider host, settings).
 The adversarial (prompt-injection) suite was not run for this snapshot.

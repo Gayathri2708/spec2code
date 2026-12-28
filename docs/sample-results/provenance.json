@@ -1,0 +1,48 @@
+{
+  "lint-prd weak_prd": {
+    "commit": "c5c159fb6164dc6d62ec7422d51d29eb89caafc7",
+    "uncommitted_changes": false,
+    "model": "openai/gpt-oss-120b",
+    "provider": "api.groq.com",
+    "rpm": 20.0,
+    "max_wait": 120.0
+  },
+  "lint-prd assignment_submission_v2": {
+    "commit": "c5c159fb6164dc6d62ec7422d51d29eb89caafc7",
+    "uncommitted_changes": false,
+    "model": "openai/gpt-oss-120b",
+    "provider": "api.groq.com",
+    "rpm": 20.0,
+    "max_wait": 120.0
+  },
+  "analyze": {
+    "commit": "c5c159fb6164dc6d62ec7422d51d29eb89caafc7",
+    "uncommitted_changes": false,
+    "model": "openai/gpt-oss-120b",
+    "provider": "api.groq.com",
+    "rpm": 3.0,
+    "max_wait": 120.0,
+    "k": 6,
+    "samples": 3,
+    "temperature": 0.7,
+    "min_confidence": 0.67,
+    "verify": true,
+    "trace": true,
+    "lint": false
+  },
+  "review-pr": {
+    "commit": "c5c159fb6164dc6d62ec7422d51d29eb89caafc7",
+    "uncommitted_changes": false,
+    "model": "openai/gpt-oss-120b",
+    "provider": "api.groq.com",
+    "rpm": 3.0,
+    "max_wait": 120.0,
+    "k": 6,
+    "samples": 3,
+    "temperature": 0.7,
+    "min_confidence": 0.67,
+    "verify": true,
+    "trace": true,
+    "lint": false
+  }
+}
