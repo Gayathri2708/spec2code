@@ -1,16 +1,18 @@
-# Manager demo: Spec2Code (12 minutes)
+# Demo walkthrough: Spec2Code (12 minutes)
 
-**The message:** engineers write the code. Spec2Code checks it against the PRD with evidence, catches weak requirements and risky pull requests early, hands uncertain cases to a person, and proves its accuracy with measurements instead of claims.
+A script for showing Spec2Code to an engineering team. It runs on the fictional sample service that ships with the repo, so no real code or PRD is needed.
 
-## Before the meeting (about 45 minutes, once)
+**The message:** engineers write the code. Spec2Code checks it against the PRD with evidence, catches weak requirements and risky pull requests early, hands uncertain cases to a person, and measures its own accuracy instead of claiming it.
+
+## Before the demo (about 45 minutes, once)
 
 1. `pip install -e ".[dev]"` and add your key to `.env` (never paste it anywhere else).
 2. Do a full dry run with the commands below, **in the same order**, and keep the output folders.
-3. Run `spec2code eval-suite --out runs/eval`. Copy the real numbers from `runs/eval/EVAL.md` into the **Accuracy** table in README.md, together with the model name and date. Until you do this, say "not measured yet": **never quote a number you did not measure.** If you are happy with the run, record it as the CI baseline: `spec2code eval-suite --update-baseline`.
+3. Run `spec2code eval-suite --out runs/eval` and quote numbers only from `runs/eval/EVAL.md`, with the model name and date. Until you have run it, say "not measured yet": **never quote a number you did not measure.** If you are happy with the run, record it as the CI baseline: `spec2code eval-suite --update-baseline`. Measured results from a real model are committed in [docs/sample-results/](docs/sample-results/); the README's Accuracy table is generated from them by `python scripts/update_readme_results.py`.
 4. Open these in tabs: `runs/prd/PRD_REVIEW.md`, `runs/demo/REPORT.md`, `runs/demo/TRACEABILITY.md`, `runs/review/REVIEW.md`, `runs/eval/EVAL.md`, and the GitHub repo.
 5. Note any requirement marked 🔍 *Needs human review* in your dry-run reports: that is your real low-confidence example for part 5.
-6. **Backup:** screen-record the dry run. If the free model is slow or rate-limited on the day, play the recording. Each requirement costs about 6 LLM calls.
-7. Use only the fictional sample service. Run it on company code only after your manager agrees, and only with an approved AI provider.
+6. **Backup:** screen-record the dry run. If the model is slow or rate-limited on the day, play the recording. Each requirement costs about 6 LLM calls; on a free tier with a low per-minute limit, add `--rpm` (for example `--rpm 3`) so requests are spaced out instead of rejected.
+7. Use only the fictional sample service for the demo. Run Spec2Code on real code only with the code owner's agreement and with an AI provider that is approved for that code.
 
 ### Commands for the dry run
 
@@ -31,14 +33,14 @@ spec2code eval-suite --out runs/eval
 ## The script
 
 ### 1. The problem (1 minute)
-> "When a PRD comes in, we check by hand whether the code meets every acceptance criterion. Vague requirements make that impossible, and a change for one requirement sometimes breaks another module. I built a tool that does the first pass with evidence. It never writes code: our engineers do. It checks their work, and it tells us when it isn't sure."
+> "When a PRD comes in, someone checks by hand whether the code meets every acceptance criterion. Vague requirements make that impossible, and a change for one requirement sometimes breaks another module. Spec2Code does the first pass with evidence. It never writes code: engineers do. It checks their work, and it says when it isn't sure."
 
 ### 2. A weak PRD caught before any code is checked (2 minutes)
 Show `examples/prd/weak_prd.md`, then `runs/prd/PRD_REVIEW.md`.
 - **R7** "should be fast", "user-friendly": flagged as not testable by the automatic rules (no LLM needed), with no scope line, and a suggested measurable rewrite.
 - **R8** "submit at any time, including after the deadline": flagged as a conflict with R2, which rejects late submissions.
 - R1 and R2 are better written, but they still get findings, for example what happens to a file of exactly 20 MB, or what "marked as late" means. R2 is also flagged through its conflict with R8. The exact findings vary from run to run, so read them from the file, not from this script.
-> "Half the arguments in review come from requirements nobody can test. This catches them while the PM can still fix them."
+> "Many review arguments come from requirements nobody can test. This catches them while the PRD can still be fixed."
 
 ### 3. Code vs. requirements, with confidence and traceability (2.5 minutes)
 Open `runs/demo/REPORT.md`.
@@ -63,26 +65,25 @@ Pick the example from your dry run:
 
 ### 6. Does it work? Evaluation (1 minute)
 Open `runs/eval/EVAL.md`: accuracy against a human answer key, precision and recall per status, the confusion matrix, how often it abstained, how many of those abstentions avoided a wrong verdict, and how many injection cases fooled it. Quote only these numbers.
-> "CI re-runs this and fails if accuracy drops below the stored baseline, or if any injection case gets through. It's six requirements, so it's a smoke test, not a benchmark. The next step is a real module with a real PRD."
+> "CI re-runs this and fails if accuracy drops below the stored baseline, or if any injection case gets through. It's six requirements, so it's a smoke test, not a benchmark."
 
-### 7. The ask (1 minute)
-> "Could I try it on one real module, for example assignments, with a PRD from our product team, using whichever AI provider we're allowed to use? I'd label the expected answers with the PM, run the same evaluation, and measure how many gaps it catches and how much review time it saves."
+### 7. Trying it on your own code (1 minute)
+> "To try it on a real module: take a PRD with acceptance criteria and a scope line per requirement, label the expected answers with the product manager, and run the same evaluation. That measures how many gaps it catches before anyone relies on it."
 
 ## Questions you may get
 
 | Question | Answer |
 |---|---|
 | Does it write code? | No. That was removed on purpose. It produces reports, test ideas as text, and an optional PR comment. Engineers write all code and tests. |
-| Does our code leave the company? | It works with any OpenAI-compatible provider. For real code we'd use a company-approved one, such as a Bedrock gateway in our own account. The demo uses fictional sample code. |
+| Does the code leave our environment? | It sends excerpts to whichever OpenAI-compatible provider is set in `.env`. Point it at a provider that is approved for the code, for example a gateway in your own cloud account or a local model. The demo uses fictional sample code. |
 | What if the AI is wrong? | Every finding cites code it was shown, and comments don't count. It's judged three times and a critic tries to disprove it. Disagreement goes to a person. `eval` measures accuracy against a human answer key, and CI fails on a regression. |
 | How accurate is it? | Read the measured number from `EVAL.md`, with the model and date. If it hasn't been run: "Not measured yet. Here's the command that measures it." |
 | Can someone trick it with a comment? | That's one of the eval suites. Comments can't count as evidence, injection attempts are detected and flagged, and a "met" verdict next to one goes to a person. Detection is pattern-based, so it is defence in depth, not a guarantee. |
 | What does it cost? | About 6 LLM calls per requirement with the defaults; the report shows calls, tokens and seconds per agent. It can be dialled down (one judge run, no verifier). |
-| Can the GitHub Action leak our key or approve PRs? | It never runs for forks, uses a read-only token plus PR comments, takes the reviewer and the PRD from the base branch, and never approves, pushes or merges. |
-| How is this different from Copilot? | Copilot writes code. This checks code written by people against the PRD's acceptance criteria and tests, with evidence, and guards scope across modules. They complement each other. |
+| Can the GitHub Action leak the key or approve PRs? | It never runs for forks, uses a read-only token plus PR comments, takes the reviewer and the PRD from the base branch, and never approves, pushes or merges. |
+| How is this different from a coding assistant? | A coding assistant writes code. This checks code written by people against the PRD's acceptance criteria and tests, with evidence, and guards scope across modules. They complement each other. |
 
-## Also worth mentioning (one slide, if there's time)
+## Related projects
 
-- **DocPilot:** answers questions from documents with citations and refuses when unsure (48/48 correct, 12/12 refusals, 8/8 injection attacks resisted in its eval).
-- **Relay:** a multi-agent incident assistant where every risky action needs human approval (219 tests).
-- **Next ideas**, each starting with evidence we can check: a slow user flow (measure each stage, then fix the slowest), the most common complaints in user feedback (group and count them first), and an AI weekly summary of feedback and support tickets.
+- [DocPilot](https://github.com/Gayathri2708/docpilot-rag): answers questions from documents with citations and refuses when unsure.
+- [Relay](https://github.com/Gayathri2708/relay-agents): a multi-agent incident assistant where every risky action needs human approval.
