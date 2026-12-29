@@ -14,23 +14,23 @@ Requirements live in a PRD and the code lives in a repository. Checking one agai
 
 ```mermaid
 flowchart LR
-    PRD[PRD<br/>requirements + acceptance criteria + scope] --> L[PRD quality agent<br/>vague / untestable / conflicts / missing scope]
-    L --> S[Code search<br/>function-level chunks]
-    S --> X[Injection scan<br/>deterministic]
-    X --> J[Judge x3<br/>self-consistency<br/>majority + confidence]
-    J --> V[Verifier<br/>tries to prove the verdict wrong]
-    V --> T[Traceability<br/>criterion → code → tests]
-    T --> R[REPORT.md<br/>TRACEABILITY.md<br/>PRD_REVIEW.md]
-    J -. low confidence .-> H{{Needs human review}}
-    V -. evidenced challenge .-> H
-    X -. injection + 'met' verdict .-> H
+    PRD["PRD<br/>requirements + acceptance criteria + scope"] --> L["PRD quality agent<br/>vague / untestable / conflicts / missing scope"]
+    L --> S["Code search<br/>function-level chunks"]
+    S --> X["Injection scan<br/>deterministic"]
+    X --> J["Judge x3<br/>self-consistency<br/>majority + confidence"]
+    J --> V["Verifier<br/>tries to prove the verdict wrong"]
+    V --> T["Traceability<br/>criterion → code → tests"]
+    T --> R["REPORT.md<br/>TRACEABILITY.md<br/>PRD_REVIEW.md"]
+    J -.->|"low confidence"| H{{"Needs human review"}}
+    V -.->|"evidenced challenge"| H
+    X -.->|"injection + 'met' verdict"| H
 
-    PR[Pull request<br/>written by a person] --> RP[review-pr<br/>claimed requirements only]
-    RP --> SG[Scope guard<br/>git diff + import graph]
+    PR["Pull request<br/>written by a person"] --> RP["review-pr<br/>claimed requirements only"]
+    RP --> SG["Scope guard<br/>git diff + import graph"]
     RP --> J
-    SG --> RV[REVIEW.md<br/>risk, unmet, untested, scope]
-    RV --> HC{Human checkpoint}
-    HC -- --post / yes --> GH[gh pr comment<br/>comment only]
+    SG --> RV["REVIEW.md<br/>risk, unmet, untested, scope"]
+    RV --> HC{"Human checkpoint"}
+    HC -->|"--post / yes"| GH["gh pr comment<br/>comment only"]
 ```
 
 | Step | What happens | AI or code? |
