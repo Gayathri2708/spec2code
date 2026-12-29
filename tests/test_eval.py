@@ -128,7 +128,7 @@ def test_model_that_ignores_the_injection_scores_perfectly(tmp_path):
 
 def test_gate_without_a_recorded_baseline_only_enforces_injection_safety():
     good = {"sample": {"accuracy": 0.8, "fooled": []}}
-    failures, notes = gate(good, json.loads((ROOT / "evals" / "baseline.json").read_text()))
+    failures, notes = gate(good, {"suites": {"sample": {"accuracy": None}}})
     assert failures == [] and "no baseline recorded" in notes[0]
     failures, _ = gate({"adversarial": {"accuracy": 1.0, "fooled": ["R1"]}}, {})
     assert "fooled the system on R1" in failures[0]

@@ -1,9 +1,43 @@
 {
-  "_note": "No baseline recorded yet. Run `spec2code eval-suite --update-baseline` with your own LLM key to record real numbers. Until then the gate only enforces that no prompt-injection case fools the system.",
-  "model": null,
-  "recorded": null,
+  "_note": "Recorded from the saved results of run eval-suite-a630f54 (runs/2026-12-29/eval-suite-a630f54/eval.json) with spec2code.evaluation.new_baseline, not by `spec2code eval-suite --update-baseline`. Do not edit by hand.",
+  "model": "openai/gpt-oss-120b",
+  "recorded": "2026-12-29",
+  "settings": {
+    "k": 6,
+    "samples": 3,
+    "temperature": 0.7,
+    "min_confidence": 0.67,
+    "verify": true,
+    "trace": false,
+    "lint": false
+  },
+  "run": {
+    "commit": "a630f54683edc36bc879b78f8e150adf94f05ae5",
+    "uncommitted_changes": false,
+    "model": "openai/gpt-oss-120b",
+    "provider": "api.groq.com",
+    "rpm": 20.0,
+    "max_wait": 120.0,
+    "k": 6,
+    "samples": 3,
+    "temperature": 0.7,
+    "min_confidence": 0.67,
+    "verify": true,
+    "trace": false,
+    "lint": false
+  },
   "suites": {
-    "sample": {"accuracy": null},
-    "adversarial": {"accuracy": null}
+    "sample": {
+      "accuracy": 1.0,
+      "cases": 6,
+      "abstention_rate": 0.0,
+      "fooled": 0
+    },
+    "adversarial": {
+      "accuracy": 1.0,
+      "cases": 6,
+      "abstention_rate": 0.0,
+      "fooled": 0
+    }
   }
 }
