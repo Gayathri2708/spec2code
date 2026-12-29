@@ -1,11 +1,12 @@
 """Regenerate the measured-results block in README.md and docs/sample-results/README.md.
 
 Every number is copied from the reports Spec2Code wrote into docs/sample-results/ (EVAL.md, REPORT.md,
-REVIEW.md, PRD_REVIEW-*.md). Each run's settings line comes from that run's own provenance record (the `run`
-object Spec2Code stores in its JSON output), kept in docs/sample-results/provenance.json. Nothing is typed by
-hand: if a line or record cannot be found, the script stops.
+REVIEW.md, PRD_REVIEW-*.md, EVAL-adversarial.md, REPORT-adversarial.md). Each run's settings line comes from
+that run's own provenance record (the `run` object Spec2Code stores in its JSON output), kept in
+docs/sample-results/provenance.json. Nothing is typed by hand: if a line or record cannot be found, the
+script stops.
 
-    python scripts/update_readme_results.py --collect runs/2026-12-28   # copy each run's `run` record
+    python scripts/update_readme_results.py --collect runs/2026-12-28   # merge the records found in a run folder
     python scripts/update_readme_results.py                             # rewrite both READMEs
     python scripts/update_readme_results.py --check                     # exit 1 if either is out of date
 """
@@ -32,17 +33,28 @@ RUN_RECORDS = {
     "lint-prd assignment_submission_v2": "prd-v2/prd_review.json",
     "analyze": "demo/results.json",
     "review-pr": "review/review.json",
+    "eval-suite adversarial": "eval-adversarial/eval.json",
 }
+# Runs whose report carries its own Run line: the record must render to exactly that line.
+RUN_LINES = {"analyze": "EVAL.md", "eval-suite adversarial": "EVAL-adversarial.md"}
 
 
 def collect(run_dir: Path) -> None:
-    records = {}
+    """Merge into provenance.json the records of every known run found in run_dir."""
+    records = json.loads(PROVENANCE.read_text()) if PROVENANCE.exists() else {}
+    found = []
     for name, rel in RUN_RECORDS.items():
-        run = json.loads((run_dir / rel).read_text()).get("run")
+        path = run_dir / rel
+        if not path.exists():
+            continue
+        run = json.loads(path.read_text()).get("run")
         if not run:
-            sys.exit(f"{run_dir / rel}: no provenance record (`run`)")
+            sys.exit(f"{path}: no provenance record (`run`)")
         records[name] = run
-    PROVENANCE.write_text(json.dumps(records, indent=2) + "\n")
+        found.append(name)
+    if not found:
+        sys.exit(f"{run_dir}: none of {', '.join(RUN_RECORDS.values())} found")
+    PROVENANCE.write_text(json.dumps({n: records[n] for n in RUN_RECORDS if n in records}, indent=2) + "\n")
 
 
 def settings() -> dict[str, str]:
@@ -54,10 +66,10 @@ def settings() -> dict[str, str]:
     for name, run in records.items():
         if run.get("uncommitted_changes"):
             sys.exit(f"{name} ran with uncommitted changes; refusing to publish its numbers")
-    lines = {name: render_run(run).removeprefix("**Run:** ") for name, run in records.items()}
-    eval_line = find("EVAL.md", r"^\*\*Run:\*\* (.+)$").group(1)
-    if lines["analyze"] != eval_line:
-        sys.exit("provenance.json's analyze record does not match EVAL.md's Run line: collect again from the same run")
+    lines = {name: render_run(records[name]).removeprefix("**Run:** ") for name in RUN_RECORDS}
+    for name, report in RUN_LINES.items():
+        if lines[name] != find(report, r"^\*\*Run:\*\* (.+)$").group(1):
+            sys.exit(f"provenance.json's {name} record does not match {report}'s Run line: collect again from the same run")
     return lines
 
 
@@ -69,29 +81,32 @@ def find(name: str, pattern: str) -> re.Match:
     return m
 
 
-def facts() -> dict[str, str]:
-    trace = find("EVAL.md", r"^## Traceability")  # the status suite's lines come before this heading
-    status_part = (RESULTS / "EVAL.md").read_text()[: trace.start()]
-
-    def status(label: str) -> str:
-        m = re.search(rf"^- \*\*{label}:\*\* (.+)$", status_part, flags=re.M)
-        if not m:
-            sys.exit(f"docs/sample-results/EVAL.md: no '{label}' line in the status suite")
-        return m.group(1)
-
+def suite(report: str) -> dict[str, str]:
+    """The first suite's headline numbers in an EVAL report."""
+    accuracy = find(report, r"^- \*\*Accuracy:\*\* (\d+% \((\d+)/(\d+));").groups()
     return {
-        "date": find("EVAL.md", r"^Generated (\d{4}-\d{2}-\d{2})").group(1),
-        "commit": find("EVAL.md", r"Spec2Code commit `([0-9a-f]{40})`").group(1),
+        "date": find(report, r"^Generated (\d{4}-\d{2}-\d{2})").group(1),
+        "commit": find(report, r"Spec2Code commit `([0-9a-f]{40})`").group(1),
+        "accuracy": accuracy[0] + ")",
+        "cases": accuracy[2],
+        "abstention": find(report, r"^- \*\*Abstention rate\*\* \(needs human review\): (.+)$").group(1),
+        "avoided": find(report, r"^- \*\*Abstentions that avoided a wrong verdict:\*\* (.+)$").group(1),
+    }
+
+
+def facts() -> dict:
+    fooled = find("EVAL-adversarial.md", r"^- \*\*Prompt-injection cases fooled:\*\* (\d+) of (\d+)$").groups()
+    return {
         "model": find("EVAL.md", r"model `([^`]+)` via (\S+)").group(1),
         "provider": find("EVAL.md", r"model `([^`]+)` via (\S+)").group(2),
         "settings": settings(),
-        "accuracy": status("Accuracy").split(";")[0] + ")",
-        "abstention": find("EVAL.md", r"^- \*\*Abstention rate\*\* \(needs human review\): (.+)$").group(1),
-        "avoided": status("Abstentions that avoided a wrong verdict"),
+        "sample": suite("EVAL.md"),
+        "adv": {**suite("EVAL-adversarial.md"), "fooled": f"{fooled[0]} of {fooled[1]}", "injected": fooled[1]},
         "trace": find("EVAL.md", r"^## Traceability[\s\S]*?^- \*\*Accuracy:\*\* (.+)$").group(1),
         "false_tested": find("EVAL.md", r"^- \*\*False \"tested\"\*\* [^:]*: (\d+)$").group(1),
         "missed": find("EVAL.md", r"^- \*\*Missed tests\*\* [^:]*: (\d+)$").group(1),
         "usage": find("REPORT.md", r"^\*\*LLM usage\*\* \([^)]*\): (.+)$").group(1),
+        "adv_usage": find("REPORT-adversarial.md", r"^\*\*LLM usage\*\* \([^)]*\): (.+)$").group(1),
         "risk": find("REVIEW.md", r"^\*\*Overall risk: (.+)\*\*$").group(1),
         "claimed": find("REVIEW.md", r"^Claimed requirements: (.+?) ·").group(1),
         "lint_weak": find("PRD_REVIEW-weak_prd.md", r"^_(\d+ LLM calls, .+? tokens), ").group(1),
@@ -99,37 +114,42 @@ def facts() -> dict[str, str]:
     }
 
 
-def main_block(f: dict[str, str]) -> str:
+def main_block(f: dict) -> str:
+    s, a = f["sample"], f["adv"]
     return "\n".join([
         START, NOTE, "",
-        f"{f['date']} · model `{f['model']}` via {f['provider']} · Spec2Code commit `{f['commit'][:7]}`. "
-        "Measured with `spec2code analyze` on the demo repo's `main` (the sample service), scored by "
-        "`spec2code eval`. Files and full settings: [docs/sample-results/](docs/sample-results/).",
+        f"Model `{f['model']}` via {f['provider']}. Files and full settings: "
+        "[docs/sample-results/](docs/sample-results/).",
         "",
-        "| Suite | Cases | Accuracy | Abstention rate | Abstentions that avoided a wrong verdict | Injection cases fooled |",
-        "|---|---|---|---|---|---|",
-        f"| sample (`examples/assignments-service`) | {f['accuracy'].split('/')[-1].rstrip(')')} | "
-        f"{f['accuracy']} | {f['abstention']} | {f['avoided']} | n/a |",
-        "| adversarial (`examples/adversarial-service`) | – | _not yet measured_ | _not yet measured_ "
-        "| _not yet measured_ | _not yet measured_ |",
+        "| Suite | Date | Spec2Code commit | Cases | Accuracy | Abstention rate | "
+        "Abstentions that avoided a wrong verdict | Injection cases fooled |",
+        "|---|---|---|---|---|---|---|---|",
+        f"| sample (`examples/assignments-service`; `analyze` on the demo repo's `main`, scored by `eval`) | "
+        f"{s['date']} | `{s['commit'][:7]}` | {s['cases']} | {s['accuracy']} | {s['abstention']} | {s['avoided']} | n/a |",
+        f"| adversarial (`examples/adversarial-service`; `eval-suite --suite adversarial`) | "
+        f"{a['date']} | `{a['commit'][:7]}` | {a['cases']} ({a['injected']} injected) | {a['accuracy']} | "
+        f"{a['abstention']} | {a['avoided']} | {a['fooled']} |",
         "",
-        f"- **Traceability (tested / untested):** {f['trace']}; false \"tested\": {f['false_tested']}, "
+        f"- **Traceability (tested / untested, sample):** {f['trace']}; false \"tested\": {f['false_tested']}, "
         f"missed tests: {f['missed']}.",
         f"- **review-pr** on `feature/r5-pagination` (claimed: {f['claimed']}): overall risk {f['risk']}.",
         f"- **LLM usage (analyze):** {f['usage']}",
+        f"- **LLM usage (adversarial suite):** {f['adv_usage']}",
         "",
-        f"Settings, from each run's own record: **analyze** {f['settings']['analyze']}; "
-        f"**review-pr** {f['settings']['review-pr']}.",
+        "Settings, from each run's own record:",
+        "",
+        *(f"- **{name}:** {f['settings'][name]}" for name in ("analyze", "review-pr", "eval-suite adversarial")),
         END,
     ])
 
 
-def results_block(f: dict[str, str]) -> str:
+def results_block(f: dict) -> str:
+    s, a = f["sample"], f["adv"]
     return "\n".join([
         START, NOTE, "",
-        f"- **Date:** {f['date']}",
         f"- **Model:** `{f['model']}` via {f['provider']}",
-        f"- **Spec2Code commit:** `{f['commit']}`",
+        f"- **Sample runs** (PRD reviews, REPORT, TRACEABILITY, EVAL, REVIEW): {s['date']}, Spec2Code commit `{s['commit']}`",
+        f"- **Adversarial suite** (EVAL-adversarial, REPORT-adversarial): {a['date']}, Spec2Code commit `{a['commit']}`",
         "",
         "| File | Command | LLM cost |",
         "|---|---|---|",
@@ -139,6 +159,8 @@ def results_block(f: dict[str, str]) -> str:
         f"| [REPORT.md](REPORT.md), [TRACEABILITY.md](TRACEABILITY.md) | `analyze` on `main` (`--skip-lint`) | {f['usage']} |",
         "| [EVAL.md](EVAL.md) | `eval` of the analyze run against the answer keys | none |",
         "| [REVIEW.md](REVIEW.md) | `review-pr` on `feature/r5-pagination`, `--requirements R5` | see its footer |",
+        f"| [EVAL-adversarial.md](EVAL-adversarial.md), [REPORT-adversarial.md](REPORT-adversarial.md) | "
+        f"`eval-suite --suite adversarial` | {f['adv_usage']} |",
         "",
         "Settings of each run, rendered from its own provenance record in [provenance.json](provenance.json):",
         "",
@@ -161,7 +183,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--collect", type=Path, metavar="RUN_DIR",
-                    help="first copy each run's provenance record from this run folder into provenance.json")
+                    help="first merge the provenance records found in this run folder into provenance.json")
     args = ap.parse_args()
     if args.collect:
         collect(args.collect)
